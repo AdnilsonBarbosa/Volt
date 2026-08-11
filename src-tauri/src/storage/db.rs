@@ -1,0 +1,127 @@
+use crate::storage::error::StorageError;
+use crate::storage::migrations;
+use rusqlite::Connection;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+/// Owns the single SQLite connection.
+///
+/// Every query runs on the blocking pool via [`Db::call`], so no database work
+/// ever happens on a thread that the window depends on. Repository functions
+/// themselves are plain synchronous code against `&Connection`, which keeps
+/// them directly testable without a runtime.
+#[derive(Clone)]
+pub struct Db {
+    conn: Arc<Mutex<Connection>>,
+    path: Option<PathBuf>,
+}
+
+fn configure(conn: &Connection) -> Result<(), StorageError> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA foreign_keys = ON;
+         PRAGMA busy_timeout = 5000;
+         PRAGMA synchronous = NORMAL;",
+    )?;
+    Ok(())
+}
+
+impl Db {
+    pub fn open(path: &Path) -> Result<Self, StorageError> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| {
+                StorageError::Sqlite(format!("could not create data directory: {e}"))
+            })?;
+        }
+
+        let mut conn = Connection::open(path)?;
+        configure(&conn)?;
+        let version = migrations::run(&mut conn)?;
+        crate::log_info!(
+            "storage",
+            "opened database at {} (schema v{})",
+            path.display(),
+            version
+        );
+
+        Ok(Db {
+            conn: Arc::new(Mutex::new(conn)),
+            path: Some(path.to_path_buf()),
+        })
+    }
+
+    /// In-memory database with the schema applied — used by the tests.
+    pub fn open_in_memory() -> Result<Self, StorageError> {
+        let mut conn = Connection::open_in_memory()?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        migrations::run(&mut conn)?;
+        Ok(Db {
+            conn: Arc::new(Mutex::new(conn)),
+            path: None,
+        })
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// Runs a closure against the connection on the blocking pool.
+    pub async fn call<T, F>(&self, f: F) -> Result<T, StorageError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
+    {
+        let conn = self.conn.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut guard = conn
+                .lock()
+                .map_err(|_| StorageError::Sqlite("connection lock poisoned".into()))?;
+            f(&mut guard)
+        })
+        .await
+        .map_err(|e| StorageError::Sqlite(format!("storage task failed: {e}")))?
+    }
+
+    /// Same as [`Db::call`], wrapped in a transaction that rolls back on error.
+    pub async fn transaction<T, F>(&self, f: F) -> Result<T, StorageError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&rusqlite::Transaction<'_>) -> Result<T, StorageError> + Send + 'static,
+    {
+        self.call(move |conn| {
+            let tx = conn.transaction()?;
+            let value = f(&tx)?;
+            tx.commit()?;
+            Ok(value)
+        })
+        .await
+    }
+
+    /// Synchronous transaction helper for tests and internal callers that are
+    /// already on a blocking thread.
+    pub fn with_transaction<T, F>(&self, f: F) -> Result<T, StorageError>
+    where
+        F: FnOnce(&rusqlite::Transaction<'_>) -> Result<T, StorageError>,
+    {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("connection lock poisoned".into()))?;
+        let tx = guard.transaction()?;
+        let value = f(&tx)?;
+        tx.commit()?;
+        Ok(value)
+    }
+
+    /// Synchronous read helper for tests.
+    pub fn with_connection<T, F>(&self, f: F) -> Result<T, StorageError>
+    where
+        F: FnOnce(&Connection) -> Result<T, StorageError>,
+    {
+        let guard = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("connection lock poisoned".into()))?;
+        f(&guard)
+    }
+}

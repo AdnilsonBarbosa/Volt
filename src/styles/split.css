@@ -1,0 +1,149 @@
+/* ===========================================================================
+   Request / response split
+   ===========================================================================
+   Stacked or side by side, chosen from the toggle in the response pane and
+   remembered in settings. The divider is a hairline until approached.
+   ========================================================================= */
+
+.split-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.split-vertical {
+  flex-direction: row;
+}
+
+/* The first pane is sized explicitly; the second takes what is left, so a
+   drag can never leave a gap or overflow the container. */
+.split-top {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.split-bottom {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.split-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: transparent;
+  transition: background var(--motion) var(--ease);
+}
+
+.split-container:not(.split-vertical) > .split-divider {
+  height: 7px;
+  cursor: row-resize;
+}
+
+.split-vertical > .split-divider {
+  width: 7px;
+  cursor: col-resize;
+}
+
+/* Quiet until approached, then unmistakably a handle. */
+.split-divider:hover,
+.split-divider-active {
+  background: var(--accent-soft);
+}
+
+/* Present but almost invisible: enough to say "this can be dragged". */
+.split-grip {
+  border-radius: var(--radius-full);
+  background: var(--border);
+  transition:
+    background var(--motion) var(--ease),
+    width var(--motion) var(--ease),
+    height var(--motion) var(--ease);
+}
+
+.split-container:not(.split-vertical) .split-grip {
+  width: 32px;
+  height: 2px;
+}
+
+.split-vertical .split-grip {
+  width: 2px;
+  height: 32px;
+}
+
+/* The grip grows on hover: the clearest possible "this can be dragged"
+   without a permanent line across the pane. */
+.split-divider:hover .split-grip,
+.split-divider-active .split-grip {
+  background: var(--accent);
+}
+
+.split-container:not(.split-vertical) .split-divider:hover .split-grip,
+.split-container:not(.split-vertical) .split-divider-active .split-grip {
+  width: 56px;
+}
+
+.split-vertical .split-divider:hover .split-grip,
+.split-vertical .split-divider-active .split-grip {
+  height: 56px;
+}
+
+/* ---------------------------------------------------------------------------
+   Layout toggle
+
+   Floats over the response header rather than taking a row of its own: it is
+   a preference, not part of the response.
+   ------------------------------------------------------------------------- */
+
+.split-layout-toggle {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-5);
+  z-index: 2;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  opacity: 0;
+  transition: opacity var(--motion) var(--ease);
+}
+
+.split-bottom:hover .split-layout-toggle,
+.split-layout-toggle:focus-within {
+  opacity: 1;
+}
+
+.layout-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.layout-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.layout-btn-active,
+.layout-btn-active:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}

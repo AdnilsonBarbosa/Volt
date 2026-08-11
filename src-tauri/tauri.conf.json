@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Volt",
+  "version": "0.1.0",
+  "identifier": "com.volt.api-client",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Volt",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Volt",
+    "copyright": "Copyright © 2026 Volt",
+    "category": "DeveloperTool",
+    "shortDescription": "A fast API client for developers",
+    "longDescription": "Volt is a desktop API client for building, sending and inspecting HTTP requests. It imports Postman collections, OpenAPI documents and cURL commands, generates code in twelve languages, and previews PDF and image responses without leaving the app.",
+    "resources": ["../THIRD_PARTY_NOTICES.txt"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": ["English"]
+      }
+    }
+  }
+}

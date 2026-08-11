@@ -1,0 +1,130 @@
+/* ===========================================================================
+   Modals and form fields
+   ===========================================================================
+   Compact. A dialog interrupts, so it should ask one thing and get out of the
+   way — no borders separating a header from a body from a footer when spacing
+   already does that.
+   ========================================================================= */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(2px);
+  animation: fadeIn var(--motion-fast) var(--ease);
+}
+
+.modal {
+  width: 100%;
+  background: var(--surface-overlay);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--shadow-lg),
+    inset 0 0 0 1px var(--border);
+  animation: modalIn var(--motion) var(--ease);
+}
+
+.modal-sm {
+  max-width: 400px;
+}
+
+.modal-wide {
+  max-width: 580px;
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.modal-header {
+  padding: var(--space-6) var(--space-6) var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  color: var(--text-primary);
+  letter-spacing: -0.1px;
+}
+
+.modal-body {
+  padding: var(--space-4) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-height: 64vh;
+  overflow-y: auto;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+}
+
+/* ---------------------------------------------------------------------------
+   Fields
+   ------------------------------------------------------------------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.field-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.field-control {
+  width: 100%;
+}
+
+.dialog-message {
+  margin: 0;
+  color: var(--text-primary);
+  line-height: var(--leading-normal);
+}
+
+.dialog-detail {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: var(--leading-normal);
+}
+
+.dialog-inline-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.dialog-inline-empty p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}

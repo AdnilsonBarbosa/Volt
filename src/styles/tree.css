@@ -1,0 +1,199 @@
+/* ===========================================================================
+   Collection tree and the panel toolbars
+   ===========================================================================
+   Depth is read from indentation alone. No guide lines: at the two or three
+   levels a collection actually uses they add clutter without adding clarity,
+   and they are the single thing that makes a tree look like 2010.
+   ========================================================================= */
+
+.tree,
+.history,
+.envpanel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Toolbar shared by the tree and the history panel
+   ------------------------------------------------------------------------- */
+
+.tree-toolbar,
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+  flex-shrink: 0;
+}
+
+.tree-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 var(--space-3);
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+  color: var(--text-faint);
+  transition: box-shadow var(--motion-fast) var(--ease);
+}
+
+.tree-search:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+
+.tree-search-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.tree-search-input::placeholder {
+  color: var(--text-faint);
+}
+
+.tree-add,
+.history-method {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.tree-add {
+  width: 26px;
+}
+
+.tree-add:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.history-method {
+  padding: 0 var(--space-3);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------------------
+   Rows
+
+   26px is the density line: any tighter and the method label crowds the name,
+   any looser and a collection stops fitting on one screen.
+   ------------------------------------------------------------------------- */
+
+.tree-body,
+.history-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-5);
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 26px;
+  padding-right: var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: default;
+  user-select: none;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast) var(--ease);
+}
+
+.tree-row:hover {
+  background: var(--surface-hover);
+}
+
+/* Selection is a surface shift plus full-strength text — no accent fill, which
+   at this size reads as a button rather than a selection. */
+.tree-row-selected,
+.tree-row-selected:hover {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+}
+
+.tree-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+.tree-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.tree-icon-collection {
+  color: var(--text-muted);
+}
+
+/* A collection is the anchor of its subtree, so it carries slightly more
+   weight than the folders and requests beneath it. */
+.tree-row:not(.tree-row-request) .tree-name {
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+/* Left of the name and left-aligned in a fixed column, so the names of forty
+   requests still line up down the panel. */
+.tree-method {
+  flex-shrink: 0;
+  width: 38px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.3px;
+  text-align: left;
+}
+
+.tree-empty-branch {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.tree-inline-action {
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+}
+
+.tree-inline-action:hover {
+  text-decoration: underline;
+}
+
+.tree-no-match {
+  padding: var(--space-6) var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+}

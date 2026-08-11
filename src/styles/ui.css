@@ -1,0 +1,767 @@
+/* ===========================================================================
+   Controls
+   ===========================================================================
+   Buttons, inputs, selects and tabs. Everything here obeys two rules:
+   one control height, and a border only where it earns its place.
+   ========================================================================= */
+
+/* ---------------------------------------------------------------------------
+   Buttons
+
+   Five roles, visibly different from each other. A screen should have exactly
+   one primary button; if it has two, the hierarchy is wrong, not the styling.
+   ------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-md);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease),
+    border-color var(--motion-fast) var(--ease),
+    box-shadow var(--motion-fast) var(--ease);
+}
+
+.btn-md {
+  height: var(--control-h);
+  padding: 0 var(--space-5);
+  font-size: var(--text-md);
+}
+
+.btn-sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
+}
+
+/* Primary — the one action the screen exists for. */
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-active);
+}
+
+/* Secondary — a real action, but not the point of the screen. Surface
+   contrast rather than a border, so a row of them does not read as a fence. */
+.btn-default {
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.btn-default:hover:not(:disabled) {
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+}
+
+/* Ghost — lives inside something else and only appears on approach. */
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* Subtle — a ghost that starts quieter still. */
+.btn-subtle {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.btn-subtle:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+/* Danger — reserved for destruction. Filled only at the point of confirming;
+   anywhere else it is text, so a delete button does not shout from a menu. */
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-hover);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn-spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  opacity: 0.85;
+  animation: spin 0.65s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Icon buttons
+   ------------------------------------------------------------------------- */
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.icon-btn-active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.icon-btn-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------------------
+   Inputs and selects
+
+   An editable field is the one place a border genuinely helps: it says where
+   you may type. It stays quiet until hover, and only the focused field is
+   allowed to draw attention.
+   ------------------------------------------------------------------------- */
+
+.input,
+.select {
+  height: var(--control-h);
+  width: 100%;
+  padding: 0 var(--space-4);
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--border);
+  transition:
+    background var(--motion-fast) var(--ease),
+    box-shadow var(--motion-fast) var(--ease);
+}
+
+.input:hover,
+.select:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.input:focus,
+.select:focus {
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+
+.input-invalid,
+.input-invalid:hover {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+.input:disabled,
+.select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.select {
+  padding-right: var(--space-8);
+  appearance: none;
+  cursor: pointer;
+}
+
+.select-caret {
+  position: absolute;
+  right: var(--space-4);
+  pointer-events: none;
+  color: var(--text-faint);
+  font-size: 9px;
+}
+
+/* ---------------------------------------------------------------------------
+   Tabs
+
+   No heavy underline. The selected tab is the one with full-strength text and
+   a short bar beneath the label — enough to locate, not enough to shout.
+   ------------------------------------------------------------------------- */
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--tabbar-h);
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color var(--motion-fast) var(--ease);
+}
+
+.tab:hover {
+  color: var(--text-secondary);
+}
+
+.tab-active,
+.tab-active:hover {
+  color: var(--text-primary);
+}
+
+/* The indicator: inset from the label so it reads as a marker, not an edge. */
+.tab-active::after {
+  content: "";
+  position: absolute;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: 0;
+  height: 2px;
+  border-radius: var(--radius-full) var(--radius-full) 0 0;
+  background: var(--accent);
+}
+
+.tab-badge {
+  padding: 0 var(--space-3);
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  background: var(--surface-active);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-active .tab-badge {
+  color: var(--text-secondary);
+}
+
+.tab-badge-danger,
+.tab-active .tab-badge-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tab-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* ============ Tabs ============ */
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+  flex-shrink: 0;
+}
+
+.tab:hover {
+  color: var(--text-primary);
+}
+
+.tab-active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.tab-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--surface-overlay);
+  color: var(--text-muted);
+}
+
+.tab-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ---------------------------------------------------------------------------
+   Context menu
+   ------------------------------------------------------------------------- */
+
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 180px;
+  padding: var(--space-2);
+  background: var(--surface-overlay);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--shadow-lg),
+    inset 0 0 0 1px var(--border);
+  animation: menuIn var(--motion-fast) var(--ease);
+}
+
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.context-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.context-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* Destruction reads as text until it is hovered, so a menu is not a wall of
+   red every time it opens. */
+.context-item-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.context-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.context-item-danger {
+  color: var(--danger);
+}
+
+.context-icon {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+  color: var(--text-faint);
+}
+
+.context-item:hover .context-icon {
+  color: inherit;
+}
+
+.context-label {
+  flex: 1;
+}
+
+.context-shortcut {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.context-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+
+/* ============ Badges ============ */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.badge-neutral {
+  background: var(--surface-overlay);
+  color: var(--text-muted);
+}
+
+.badge-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.badge-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+/* ============ Empty & Error states ============ */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-10);
+  text-align: center;
+  gap: var(--space-3);
+}
+
+.empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  color: var(--text-faint);
+  margin-bottom: var(--space-3);
+}
+
+.empty-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  color: var(--text-primary);
+  letter-spacing: -0.1px;
+}
+
+.empty-desc {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  max-width: 380px;
+  line-height: var(--leading-normal);
+}
+
+.empty-action {
+  margin-top: var(--space-4);
+  display: flex;
+  gap: var(--space-4);
+}
+
+/* A failure, stated calmly. Tinted rather than outlined: the red text does
+   the work, and a red box around it would only shout. */
+.error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  background: var(--danger-soft);
+  border-radius: var(--radius-lg);
+  margin: var(--space-5);
+}
+
+.error-title {
+  font-weight: var(--weight-strong);
+  color: var(--danger);
+  font-size: var(--text-md);
+}
+
+.error-message {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.error-hint {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.error-action {
+  margin-top: var(--space-3);
+}
+
+/* ============ Checkbox ============ */
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.checkbox input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.checkbox-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: #fff;
+  flex-shrink: 0;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+.checkbox input:checked + .checkbox-box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.checkbox:hover .checkbox-box {
+  border-color: var(--text-faint);
+}
+
+.checkbox-label {
+  user-select: none;
+}
+
+/* ============ Toasts ============ */
+.toast-container {
+  position: fixed;
+  bottom: calc(var(--statusbar-h) + 16px);
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2000;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 240px;
+  max-width: 380px;
+  padding: 10px 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+  animation: toastIn 0.18s ease;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.toast-info .toast-dot {
+  background: var(--info);
+}
+
+.toast-success .toast-dot {
+  background: var(--success);
+}
+
+.toast-error .toast-dot {
+  background: var(--danger);
+}
+
+.toast-warning .toast-dot {
+  background: var(--warning);
+}
+
+.toast-msg {
+  flex: 1;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.toast-close {
+  color: var(--text-faint);
+  font-size: 11px;
+  padding: 2px;
+}
+
+.toast-close:hover {
+  color: var(--text-primary);
+}
+
+/* ============ Crash screen (ErrorBoundary) ============ */
+.crash-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-base);
+  padding: 32px;
+  z-index: 1000;
+}
+
+.crash-card {
+  max-width: 520px;
+  width: 100%;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.crash-card h1 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.crash-card p {
+  margin: 0 0 18px;
+  font-size: var(--text-md);
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.crash-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.crash-detail {
+  margin: 18px 0 0;
+  padding: 12px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------------------
+   Truncated names
+
+   The head shrinks and ellipsises; the tail never does. What survives a narrow
+   panel is therefore the end of the name — `(2)`, `Copy`, `v3` — which is what
+   tells two similar rows apart.
+   ------------------------------------------------------------------------- */
+
+.tname {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+
+.tname-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tname-tail {
+  flex-shrink: 0;
+  white-space: pre;
+}

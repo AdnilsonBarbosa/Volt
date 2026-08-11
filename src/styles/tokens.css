@@ -1,0 +1,276 @@
+/* ===========================================================================
+   Design tokens
+   ===========================================================================
+
+   Every visual decision in Volt resolves to something in this file. A value
+   written directly into a component is a value nobody can change consistently
+   later, so the rule is simple: if it affects how the product looks, it is a
+   token.
+
+   Three groups, in the order they are read:
+
+   1. Primitives — a raw scale (space, radius, type). No meaning attached.
+   2. Semantics  — what a thing *is* (surface, elevated, hover). Components
+                   use these, never the primitives' raw values.
+   3. Themes     — the same semantics, different values.
+
+   The naming says the role, not the appearance: `--surface-raised` survives a
+   change of palette; `--grey-800` does not.
+   ========================================================================= */
+
+:root {
+  /* -----------------------------------------------------------------------
+     Space
+
+     A 4px base, because a developer tool is dense and 8px alone is too coarse
+     to tune a row of controls. Names are relative, so a step can be retuned
+     without renaming anything.
+     --------------------------------------------------------------------- */
+  --space-0: 0;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+  --space-9: 32px;
+  --space-10: 40px;
+
+  /* -----------------------------------------------------------------------
+     Radius
+
+     Small and consistent. Large radii read as consumer software; this is a
+     tool.
+     --------------------------------------------------------------------- */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  /* -----------------------------------------------------------------------
+     Type
+
+     Four sizes and three weights. More than that stops being a hierarchy and
+     becomes an accident.
+
+     13px is the body size: small enough to be dense, large enough to read for
+     eight hours. Nothing goes below 11px.
+     --------------------------------------------------------------------- */
+  --font-ui:
+    "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono:
+    "Cascadia Code", "JetBrains Mono", "SF Mono", "Consolas", ui-monospace, monospace;
+
+  --text-xs: 11px;    /* meta: counts, timings, captions */
+  --text-sm: 12px;    /* labels, secondary rows */
+  --text-md: 13px;    /* body — the default */
+  --text-lg: 15px;    /* section headings */
+  --text-xl: 18px;    /* the one title in a dialog */
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  --leading-tight: 1.3;
+  --leading-normal: 1.55;
+
+  /* Meta text: uppercase micro-labels. Tracking stops them from crowding. */
+  --tracking-wide: 0.4px;
+
+  /* -----------------------------------------------------------------------
+     Controls
+
+     Two heights only. A row of controls that disagree by two pixels is the
+     single most common reason an interface looks unfinished.
+     --------------------------------------------------------------------- */
+  --control-h: 30px;      /* the default: inputs, buttons, selects */
+  --control-h-sm: 24px;   /* dense rows: table cells, chips, toolbars */
+  --control-h-lg: 34px;   /* the URL bar, which leads the screen */
+
+  --topbar-h: 42px;
+  --tabbar-h: 34px;
+  --statusbar-h: 24px;
+  --icon-sm: 13px;
+  --icon-md: 15px;
+
+  /* -----------------------------------------------------------------------
+     Motion
+
+     Fast enough to feel like a response, slow enough to be seen. Anything
+     over 200ms in a tool reads as lag.
+     --------------------------------------------------------------------- */
+  --ease: cubic-bezier(0.2, 0, 0.2, 1);
+  --motion-fast: 100ms;
+  --motion: 140ms;
+  --motion-slow: 180ms;
+
+  --scrollbar-w: 10px;
+}
+
+/* ===========================================================================
+   Dark — the default
+   ===========================================================================
+
+   Surfaces step by lightness, not by border. That is the whole approach: depth
+   comes from a shade change, so the interface does not need a line around
+   everything to be legible.
+
+   Not pure black. #000 with light text vibrates, and leaves nothing below the
+   lowest surface to step down to.
+   ========================================================================= */
+
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces, lowest to highest. */
+  --surface-base: #131419;      /* the window itself */
+  --surface: #191b21;           /* panels sitting on it */
+  --surface-raised: #1f2128;    /* inputs, cards */
+  --surface-overlay: #23262e;   /* popovers, menus, dialogs */
+
+  /* Interaction states — the same for every control. */
+  --surface-hover: rgba(255, 255, 255, 0.045);
+  --surface-active: rgba(255, 255, 255, 0.075);
+  --surface-selected: rgba(255, 255, 255, 0.06);
+
+  /* Borders, used sparingly: to separate two things of the same shade, or to
+     define an editable field. Never as decoration. */
+  --border-subtle: rgba(255, 255, 255, 0.055);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  /* Text. Four steps, each with a job:
+     primary   what you read
+     secondary supporting content
+     muted     labels and metadata
+     faint     placeholders and disabled */
+  --text-primary: #eceef3;
+  --text-secondary: #b9bec9;
+  --text-muted: #858b98;
+  --text-faint: #5b616e;
+  --text-inverse: #12131a;
+
+  /* Accent. One colour, for the action that matters on a screen. */
+  --accent: #5b8def;
+  --accent-hover: #6e9bf5;
+  --accent-active: #4a7ce0;
+  --accent-soft: rgba(91, 141, 239, 0.14);
+  --accent-softer: rgba(91, 141, 239, 0.08);
+  --accent-line: rgba(91, 141, 239, 0.4);
+  --accent-text: #8fb3f7;
+
+  /* Status */
+  --success: #46b881;
+  --success-soft: rgba(70, 184, 129, 0.13);
+  --warning: #d9a13f;
+  --warning-soft: rgba(217, 161, 63, 0.13);
+  --danger: #e2574f;
+  --danger-hover: #ec6a62;
+  --danger-soft: rgba(226, 87, 79, 0.13);
+
+  /* Inline variables. One pair of states — resolves, or does not — in a hue
+     that is not the accent, since the accent already means "act on me". */
+  --var-fg: #b39cf5;
+  --var-bg: rgba(160, 132, 240, 0.16);
+  --var-bg-strong: rgba(160, 132, 240, 0.26);
+  --var-border: rgba(160, 132, 240, 0.3);
+  --var-missing-fg: #e0a04a;
+  --var-missing-bg: rgba(224, 160, 74, 0.13);
+  --var-missing-bg-strong: rgba(224, 160, 74, 0.24);
+
+  /* HTTP methods. Muted on purpose: a sidebar of saturated colour is noise,
+     and these appear on every single row. */
+  --method-get: #56b881;
+  --method-post: #5b8def;
+  --method-put: #d9a13f;
+  --method-patch: #a888e0;
+  --method-delete: #e2574f;
+  --method-head: #6b93b0;
+  --method-options: #808a9c;
+
+  /* Elevation. Dark themes need shadow *and* a lighter surface to read as
+     raised; either alone is ambiguous. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 16px 40px -8px rgba(0, 0, 0, 0.65);
+
+  /* Focus. One ring everywhere, visible against every surface. */
+  --focus-ring: 0 0 0 2px var(--surface-base), 0 0 0 4px var(--accent-line);
+  --focus-ring-inset: inset 0 0 0 1px var(--accent);
+}
+
+/* ===========================================================================
+   Light
+   ===========================================================================
+
+   Not an inversion. On light, depth runs the other way: the page is grey and
+   raised things are white, so the same semantic names still mean "closer".
+   ========================================================================= */
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-base: #f4f5f8;
+  --surface: #fafbfc;
+  --surface-raised: #ffffff;
+  --surface-overlay: #ffffff;
+
+  --surface-hover: rgba(15, 20, 35, 0.045);
+  --surface-active: rgba(15, 20, 35, 0.075);
+  --surface-selected: rgba(15, 20, 35, 0.055);
+
+  --border-subtle: rgba(15, 20, 35, 0.07);
+  --border: rgba(15, 20, 35, 0.12);
+  --border-strong: rgba(15, 20, 35, 0.2);
+
+  --text-primary: #16191f;
+  --text-secondary: #414855;
+  --text-muted: #6b7280;
+  --text-faint: #98a0ad;
+  --text-inverse: #ffffff;
+
+  --accent: #2f6fe0;
+  --accent-hover: #2861cc;
+  --accent-active: #2255b8;
+  --accent-soft: rgba(47, 111, 224, 0.1);
+  --accent-softer: rgba(47, 111, 224, 0.05);
+  --accent-line: rgba(47, 111, 224, 0.35);
+  --accent-text: #2861cc;
+
+  --success: #16875a;
+  --success-soft: rgba(22, 135, 90, 0.1);
+  --warning: #9a6b12;
+  --warning-soft: rgba(154, 107, 18, 0.1);
+  --danger: #cc3b34;
+  --danger-hover: #b8322c;
+  --danger-soft: rgba(204, 59, 52, 0.1);
+
+  /* The same hues, weighted for a light background. */
+  --var-fg: #6d43c9;
+  --var-bg: rgba(109, 67, 201, 0.09);
+  --var-bg-strong: rgba(109, 67, 201, 0.17);
+  --var-border: rgba(109, 67, 201, 0.24);
+  --var-missing-fg: #9a5c0b;
+  --var-missing-bg: rgba(154, 92, 11, 0.09);
+  --var-missing-bg-strong: rgba(154, 92, 11, 0.18);
+
+  --method-get: #16875a;
+  --method-post: #2f6fe0;
+  --method-put: #9a6b12;
+  --method-patch: #7340b8;
+  --method-delete: #cc3b34;
+  --method-head: #3f6d8c;
+  --method-options: #5f6875;
+
+  --shadow-sm: 0 1px 2px rgba(15, 20, 35, 0.07);
+  --shadow-md: 0 6px 16px -4px rgba(15, 20, 35, 0.12);
+  --shadow-lg: 0 16px 40px -8px rgba(15, 20, 35, 0.18);
+
+  --focus-ring: 0 0 0 2px var(--surface-base), 0 0 0 4px var(--accent-line);
+  --focus-ring-inset: inset 0 0 0 1px var(--accent);
+}
+

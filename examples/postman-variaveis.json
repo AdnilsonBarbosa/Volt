@@ -1,0 +1,39 @@
+{
+  "info": {
+    "name": "Tipos de Documento",
+    "description": "Reproduces the {{tipoDocumentoId}} scenario against httpbin.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://httpbin.org", "type": "string" },
+    { "key": "tipoDocumentoId", "value": "10", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Get tipo documento",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/anything/tipos-documento/{{tipoDocumentoId}}?tipo={{tipoDocumentoId}}",
+          "query": [{ "key": "tipo", "value": "{{tipoDocumentoId}}" }]
+        },
+        "header": [{ "key": "X-Tipo-Documento", "value": "{{tipoDocumentoId}}" }],
+        "description": "Every part of this request uses a variable: path, query and header."
+      }
+    },
+    {
+      "name": "Create documento",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/anything/documentos",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tipoDocumento\": \"{{tipoDocumentoId}}\",\n  \"entidade\": \"{{entidadeId}}\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "description": "entidadeId is deliberately undefined, to show the unresolved report."
+      }
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+openapi: 3.0.3
+info:
+  title: Httpbin OpenAPI Demo
+  description: A short document for trying Smart Import with YAML.
+servers:
+  - url: https://httpbin.org
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    User:
+      type: object
+      properties:
+        name:
+          type: string
+          example: volt
+        city:
+          type: string
+          example: Praia
+        active:
+          type: boolean
+
+paths:
+  /get:
+    get:
+      summary: Get anything
+      tags: [Basics]
+      parameters:
+        - name: page
+          in: query
+          required: true
+          schema:
+            type: integer
+            example: 2
+        - name: filter
+          in: query
+          description: Optional, so it is imported disabled.
+          schema:
+            type: string
+
+  /post:
+    post:
+      summary: Create user
+      tags: [Writing]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/User"
+
+  /bearer:
+    get:
+      summary: Check bearer token
+      tags: [Basics]
+      security:
+        - bearerAuth: []
+
+  /status/{code}:
+    get:
+      summary: Return a status code
+      tags: [Basics]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 404

@@ -1,0 +1,62 @@
+[package]
+name = "volt"
+version = "0.1.0"
+description = "Volt - fast and light API client for developers"
+authors = ["Volt"]
+edition = "2021"
+
+[lib]
+name = "volt_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+# Test-only: proves a saved response is byte-identical to what was sent.
+sha2 = "0.10"
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = [
+    "json",
+    "gzip",
+    "brotli",
+    "http2",
+    "cookies",
+    "stream",
+    "charset",
+    "multipart",
+    # TLS: rustls (pure Rust, no OpenSSL) validating against the OS trust store,
+    # so corporate/self-signed roots installed on the machine keep working.
+    "rustls-tls-native-roots",
+] }
+tokio = { version = "1", features = ["time", "sync", "macros", "rt"] }
+futures-util = "0.3"
+http = "1"
+mime = "0.3"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+uuid = { version = "1.24.0", features = ["v4"] }
+tauri-plugin-window-state = "2.4.1"
+# The webview cannot hand out absolute paths, by design. The native file
+# picker is the only way to attach a file the user actually chose.
+tauri-plugin-dialog = "2"
+base64 = "0.22"
+
+# Secret storage delegates to the platform's own credential vault. The backend
+# is selected per target so a Windows build never pulls in D-Bus, and a Linux
+# build never pulls in the Apple frameworks.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service"] }

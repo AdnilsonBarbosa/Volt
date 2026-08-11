@@ -1,0 +1,586 @@
+/* ===========================================================================
+   Application shell
+   ===========================================================================
+   Chrome, navigation and the request tab strip.
+
+   Depth here comes from surface, not from lines. The window is the darkest
+   layer, the panels sit on it, and the request area — the thing the product is
+   for — is the one that reads as closest.
+   ========================================================================= */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--surface-base);
+}
+
+.app-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Top bar
+
+   Deliberately light. Identity and workspace on the left, the one creating
+   action in the middle, and the three ways out of the current screen on the
+   right. Everything else belongs where it is used.
+   ------------------------------------------------------------------------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  height: var(--topbar-h);
+  padding: 0 var(--space-5) 0 var(--space-4);
+  background: var(--surface-base);
+  flex-shrink: 0;
+}
+
+.topbar-left,
+.topbar-center,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.topbar-left {
+  flex: 0 1 auto;
+}
+
+.topbar-right {
+  flex: 0 0 auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-right: var(--space-2);
+  flex-shrink: 0;
+}
+
+.brand-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: #fff;
+}
+
+.brand-name {
+  font-weight: var(--weight-strong);
+  font-size: var(--text-md);
+  color: var(--text-primary);
+  letter-spacing: -0.2px;
+}
+
+/* Workspace and environment: chrome, not content. No border — hover is what
+   says they can be clicked. */
+.workspace-picker,
+.env-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  min-width: 0;
+  transition: background var(--motion-fast) var(--ease);
+}
+
+.workspace-picker:hover,
+.env-picker:hover {
+  background: var(--surface-hover);
+}
+
+.workspace-select,
+.env-select {
+  max-width: 170px;
+  height: 100%;
+  padding: 0 var(--space-2);
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-sm);
+  border: none;
+  cursor: pointer;
+  appearance: none;
+  text-overflow: ellipsis;
+}
+
+.workspace-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.workspace-menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.workspace-menu:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+/* The environment is the one piece of chrome that changes what a request does,
+   so it earns colour — but only once something is selected. */
+.env-picker {
+  color: var(--text-muted);
+}
+
+.env-picker-on {
+  color: var(--accent-text);
+  background: var(--accent-softer);
+}
+
+.env-picker-on:hover {
+  background: var(--accent-soft);
+}
+
+.topbar-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.search-trigger,
+.import-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.search-trigger:hover,
+.import-trigger:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.search-trigger kbd {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-xs);
+  color: var(--text-faint);
+  background: var(--surface-active);
+}
+
+/* Narrow windows drop the labels and keep the icons: the URL keeps priority. */
+@media (max-width: 1100px) {
+  .search-trigger span,
+  .import-trigger span,
+  .search-trigger kbd {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Sidebar
+   ------------------------------------------------------------------------- */
+
+.sidebar {
+  position: relative;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* Invisible until hovered: a 5px hit area over the seam. */
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  width: 5px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 5;
+  background: transparent;
+  transition: background var(--motion) var(--ease);
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer-active {
+  background: var(--accent);
+}
+
+body.is-resizing {
+  user-select: none;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--tabbar-h);
+  padding: 0 var(--space-3) 0 var(--space-5);
+  flex-shrink: 0;
+}
+
+.sidebar-title {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+}
+
+.rail-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.rail-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-nav {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-3);
+  flex-shrink: 0;
+}
+
+/* Segmented rather than stacked: four sections do not need four full rows, and
+   this keeps the tree as the tallest thing in the panel. */
+.nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.nav-item:hover {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.nav-item-active,
+.nav-item-active:hover {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+}
+
+.nav-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.sidebar-collapsed {
+  width: 44px;
+}
+
+.sidebar-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+
+.rail-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.rail-item:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.rail-item-active {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+}
+
+/* ---------------------------------------------------------------------------
+   Main area
+
+   Raised above the sidebar and rounded where the two meet. That single seam
+   replaces what used to be two borders and a divider.
+   ------------------------------------------------------------------------- */
+
+.main-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0 var(--space-3) var(--space-3) 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.main-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------------------------------------------------------------------------
+   Request tabs
+
+   One open request per tab, named and typed. The close button waits for the
+   pointer; the unsaved dot does not.
+   ------------------------------------------------------------------------- */
+
+.request-tabs {
+  display: flex;
+  align-items: stretch;
+  height: var(--tabbar-h);
+  padding: 0 var(--space-2);
+  background: var(--surface-base);
+  flex-shrink: 0;
+}
+
+.request-tabs-scroll {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+
+.request-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.rtab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 110px;
+  max-width: 200px;
+  height: 26px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--text-muted);
+  background: transparent;
+  flex-shrink: 0;
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.rtab:hover {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+/* The active tab belongs to the panel below it, so it takes that surface. */
+.rtab-active,
+.rtab-active:hover {
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.rtab-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.rtab-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.rtab-active .rtab-dirty {
+  background: var(--accent);
+}
+
+.rtab-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-xs);
+  color: var(--text-faint);
+  flex-shrink: 0;
+  opacity: 0;
+  transition:
+    opacity var(--motion-fast) var(--ease),
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.rtab:hover .rtab-close,
+.rtab-active .rtab-close,
+.rtab-close:focus-visible {
+  opacity: 1;
+}
+
+.rtab-close:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.request-tabs-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+  flex-shrink: 0;
+}
+
+.request-tabs-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.request-tabs-actions button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* ---------------------------------------------------------------------------
+   HTTP method labels
+
+   These appear on every tab and every tree row, so they are coloured text
+   rather than filled pills. Enough to tell apart at a glance; not enough to
+   turn a list of forty requests into a colour chart.
+   ------------------------------------------------------------------------- */
+
+.method-tab {
+  display: inline-flex;
+  align-items: center;
+  min-width: 38px;
+  height: 15px;
+  border-radius: var(--radius-xs);
+  font-size: 10px;
+  font-weight: var(--weight-strong);
+  font-family: var(--font-mono);
+  letter-spacing: 0.2px;
+  flex-shrink: 0;
+}
+
+.method-get {
+  color: var(--method-get);
+}
+
+.method-post {
+  color: var(--method-post);
+}
+
+.method-put {
+  color: var(--method-put);
+}
+
+.method-patch {
+  color: var(--method-patch);
+}
+
+.method-delete {
+  color: var(--method-delete);
+}
+
+.method-head {
+  color: var(--method-head);
+}
+
+.method-options {
+  color: var(--method-options);
+}
+
+/* Icons only: the segments become equal squares centred in the row. */
+.sidebar-nav-icons .nav-item {
+  flex: 0 0 auto;
+  width: 30px;
+}
+
+.sidebar-nav-icons {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding-left: var(--space-4);
+}

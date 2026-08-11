@@ -1,0 +1,81 @@
+{
+  "info": {
+    "name": "Httpbin Demo",
+    "description": "A small collection for trying Smart Import.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://httpbin.org" },
+    { "key": "token", "value": "demo-token" }
+  ],
+  "item": [
+    {
+      "name": "Basics",
+      "item": [
+        {
+          "name": "Get anything",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/get?page=2&debug=1",
+              "query": [
+                { "key": "page", "value": "2" },
+                { "key": "debug", "value": "1", "disabled": true }
+              ]
+            },
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "description": "Returns whatever you send it."
+          }
+        },
+        {
+          "name": "Check bearer",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bearer",
+            "description": "Returns 200 only when an Authorization header is present."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Writing",
+      "item": [
+        {
+          "name": "Post JSON",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/post",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"volt\",\n  \"city\": \"Praia\"\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Post a form",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/post",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "name", "value": "volt" },
+                { "key": "optional", "value": "x", "disabled": true }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Status 404",
+      "request": { "method": "GET", "url": "{{baseUrl}}/status/404" }
+    }
+  ]
+}

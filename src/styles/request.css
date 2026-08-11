@@ -1,0 +1,338 @@
+/* ===========================================================================
+   Request editor
+   ===========================================================================
+   The URL line is the most important row in the product, so it is the tallest
+   control on screen and the only place a filled accent button appears.
+   ========================================================================= */
+
+.request-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.urlbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-3);
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Method
+
+   Reads as part of the URL field rather than a separate control: same height,
+   sitting flush against it, coloured by the method itself.
+   ------------------------------------------------------------------------- */
+
+.method-select-wrap {
+  flex-shrink: 0;
+}
+
+.method-select {
+  height: var(--control-h-lg);
+  padding: 0 var(--space-6) 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-family: var(--font-mono);
+  font-weight: var(--weight-strong);
+  font-size: var(--text-sm);
+  letter-spacing: 0.3px;
+  appearance: none;
+  cursor: pointer;
+  transition: box-shadow var(--motion-fast) var(--ease);
+}
+
+.method-select:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.method-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------------------------
+   URL
+   ------------------------------------------------------------------------- */
+
+.url-input-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.vinput.url-input {
+  height: var(--control-h-lg);
+  padding: 0;
+  display: block;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: var(--text-md);
+  transition:
+    background var(--motion-fast) var(--ease),
+    box-shadow var(--motion-fast) var(--ease);
+}
+
+.vinput.url-input:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.vinput.url-input:focus-within {
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+
+.vinput.url-input .vinput-field,
+.vinput.url-input .vinput-layer {
+  padding: 0 var(--space-5);
+}
+
+.vinput.url-input .vinput-field {
+  height: 100%;
+}
+
+/* ---------------------------------------------------------------------------
+   Send, Cancel, Save
+
+   Send is the only primary action on the screen. Save is deliberately quieter:
+   it matters, but it is not why anyone opened the app.
+   ------------------------------------------------------------------------- */
+
+.btn-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: var(--control-h-lg);
+  min-width: 82px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: #fff;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-md);
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+  transition: background var(--motion-fast) var(--ease);
+}
+
+.btn-send:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-send:active:not(:disabled) {
+  background: var(--accent-active);
+}
+
+.btn-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* In flight: the same shape, so the row does not shift when it swaps in. */
+.btn-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: var(--control-h-lg);
+  min-width: 82px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+  font-size: var(--text-md);
+  flex-shrink: 0;
+  transition:
+    background var(--motion-fast) var(--ease),
+    box-shadow var(--motion-fast) var(--ease);
+}
+
+.btn-cancel:hover {
+  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 1px var(--danger);
+  color: var(--danger);
+}
+
+.send-spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  opacity: 0.8;
+  animation: spin 0.65s linear infinite;
+  flex-shrink: 0;
+}
+
+.btn-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: var(--control-h-lg);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-md);
+  flex-shrink: 0;
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.btn-save:hover:not(:disabled) {
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+}
+
+/* Disabled means "nothing to save" — it recedes rather than merely dimming,
+   so the enabled state reads as clearly clickable by contrast. */
+.btn-save:disabled {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* Unsaved work is the one thing this button needs to be able to say. */
+.btn-save-dirty {
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.btn-save-dirty:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* Below 900px the Save label goes; the icon and the tooltip carry it. */
+@media (max-width: 900px) {
+  .btn-save span {
+    display: none;
+  }
+
+  .btn-save {
+    padding: 0 var(--space-4);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Resolved preview
+
+   One quiet line under the URL. It answers "what will actually be sent" and
+   then gets out of the way.
+   ------------------------------------------------------------------------- */
+
+.var-preview {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 0 var(--space-5) var(--space-3);
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+
+.var-preview-label {
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.var-preview-value {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.var-preview-error .var-preview-label {
+  color: var(--var-missing-fg);
+}
+
+.var-preview-hint {
+  color: var(--text-faint);
+}
+
+/* ---------------------------------------------------------------------------
+   Config tabs and panel
+   ------------------------------------------------------------------------- */
+
+.config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 0 var(--space-5);
+  box-shadow: inset 0 -1px 0 var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.config-row .tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Near the request, but visibly not competing with Send. */
+.code-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  flex-shrink: 0;
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.code-trigger:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.code-trigger-active {
+  background: var(--surface-selected);
+  color: var(--text-primary);
+}
+
+.config-area {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.config-area > .config-panel {
+  flex: 1;
+  min-width: 0;
+}
+
+.config-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.config-hint {
+  padding: var(--space-7);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}

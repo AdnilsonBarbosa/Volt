@@ -1,0 +1,1051 @@
+
+/* The request editor, URL bar and config tabs live in `request.css`. */
+
+/* ============ Key/Value table ============ */
+/* ---------------------------------------------------------------------------
+   Key / value tables
+
+   Rows are separated by a hairline only where one is genuinely needed to keep
+   two editable cells apart. The row controls appear on approach.
+   ------------------------------------------------------------------------- */
+
+.kvtable {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: var(--space-4);
+}
+
+.kvtable-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.kvtable-table th {
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--border-subtle);
+}
+
+.kvtable-table td {
+  padding: 0;
+  box-shadow: inset 0 -1px 0 var(--border-subtle);
+}
+
+.kvtable-table tr:hover td {
+  background: var(--surface-hover);
+}
+
+.kv-col-check {
+  width: 32px;
+  padding-left: var(--space-4) !important;
+}
+
+.kv-col-actions {
+  width: 64px;
+  text-align: right;
+  padding-right: var(--space-3) !important;
+}
+
+.vinput.kv-input {
+  height: var(--control-h);
+  padding: 0;
+  display: block;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+
+.vinput.kv-input:focus-within {
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: var(--radius-xs);
+}
+
+.vinput.kv-input .vinput-field,
+.vinput.kv-input .vinput-layer {
+  padding: 0 var(--space-4);
+}
+
+.vinput.kv-input .vinput-field {
+  height: 100%;
+}
+
+.kv-input {
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.kv-input:focus {
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: var(--radius-xs);
+}
+
+.kv-input::placeholder {
+  color: var(--text-faint);
+}
+
+.kv-input-muted {
+  font-family: var(--font-ui);
+  color: var(--text-muted);
+}
+
+/* Parked rows stay readable but visibly out of the request. */
+.kv-row-disabled .kv-input,
+.kv-row-disabled .vinput-layer {
+  color: var(--text-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+.kv-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-xs);
+  color: var(--text-faint);
+  opacity: 0;
+  transition:
+    opacity var(--motion-fast) var(--ease),
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.kvtable-table tr:hover .kv-action,
+.kv-action:focus-visible {
+  opacity: 1;
+}
+
+.kv-action:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.kv-action-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.kv-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.kv-add:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.body-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.body-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  flex-shrink: 0;
+}
+
+/* Segmented, like the response view switch: one control, several states. */
+.body-type-select {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.body-type-btn {
+  height: 22px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.body-type-btn:hover {
+  color: var(--text-primary);
+}
+
+.body-type-active,
+.body-type-active:hover {
+  background: var(--surface-overlay);
+  color: var(--text-primary);
+}
+
+.body-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.body-invalid {
+  font-size: var(--text-xs);
+  color: var(--danger);
+  margin-right: var(--space-2);
+}
+
+/* A small utility action: Copy, Wrap, Format. No border — hover carries it. */
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 22px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.tool-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.tool-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tool-btn-active,
+.tool-btn-active:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.body-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.body-editor {
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.json-editor {
+  height: 100%;
+}
+
+.body-none-hint {
+  padding: var(--space-7);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.body-textarea {
+  flex: 1;
+  resize: none;
+  border: none;
+  background: transparent;
+  padding: var(--space-5) var(--space-5);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.body-textarea:focus {
+  outline: none;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Virtualised code view: only the visible lines exist in the DOM, so the
+   line box must stay a fixed height that matches CODE_LINE_HEIGHT in TS.
+   --------------------------------------------------------------------------- */
+
+.code-view {
+  --code-line-h: 19px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  user-select: text;
+  font-family: var(--font-mono);
+  font-size: var(--code-font-size, 12.5px);
+  padding: var(--space-4) 0;
+  contain: strict;
+}
+
+.code-canvas {
+  position: relative;
+  min-width: 100%;
+}
+
+.code-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+.code-line {
+  display: flex;
+  height: var(--code-line-h);
+  line-height: var(--code-line-h);
+  white-space: pre;
+}
+
+.code-line:hover {
+  background: var(--surface-hover);
+}
+
+.code-gutter {
+  flex-shrink: 0;
+  padding-right: var(--space-5);
+  text-align: right;
+  color: var(--text-faint);
+  font-size: 11px;
+  user-select: none;
+}
+
+.code-text {
+  padding-right: var(--space-6);
+  color: var(--text-primary);
+}
+
+.code-view-wrap {
+  contain: content;
+}
+
+.code-pre {
+  margin: 0;
+  padding: 0 var(--space-6);
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: var(--code-line-h);
+  color: var(--text-primary);
+}
+
+.response-heavy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.response-heavy p {
+  margin: 0;
+  padding: var(--space-5) var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  background: var(--warning-soft);
+}
+
+.response-heavy > .tool-btn {
+  align-self: flex-start;
+  margin: var(--space-4) var(--space-6);
+}
+
+.response-headers-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.jk-key {
+  color: var(--accent);
+}
+
+.jk-str {
+  color: var(--success);
+}
+
+.jk-num {
+  color: var(--method-patch);
+}
+
+.jk-bool {
+  color: var(--warning);
+}
+
+.jk-null {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.jk-punc {
+  color: var(--text-muted);
+}
+
+.response-headers-table {
+  width: 100%;
+  border-collapse: collapse;
+  flex: 1;
+  overflow-y: auto;
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.response-headers-table tbody {
+  display: table;
+  width: 100%;
+}
+
+.response-headers-table tr {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.response-headers-table td {
+  padding: var(--space-4) var(--space-6);
+  vertical-align: top;
+}
+
+.response-headers-table tr:hover {
+  background: var(--surface-hover);
+}
+
+.rh-key {
+  width: 240px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.rh-value {
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+/* ============ Status bar ============ */
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--statusbar-h);
+  padding: 0 var(--space-5);
+  background: var(--surface);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.status-running {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent);
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: blink 1s ease infinite;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.status-version {
+  color: var(--text-faint);
+}
+
+/* ============ Search palette ============ */
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1500;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  animation: fadeIn 0.12s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.palette {
+  width: 560px;
+  max-width: 90vw;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.palette-icon {
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.palette-input {
+  flex: 1;
+  font-size: var(--text-lg);
+  color: var(--text-primary);
+}
+
+.palette-input::placeholder {
+  color: var(--text-faint);
+}
+
+.palette-results {
+  max-height: 380px;
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+
+.palette-empty {
+  padding: var(--space-8);
+  text-align: center;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.palette-result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  width: 100%;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
+  text-align: left;
+  transition: background 0.08s ease;
+}
+
+.palette-result-selected {
+  background: var(--accent-soft);
+}
+
+.palette-name {
+  flex: 0 0 auto;
+  font-size: var(--text-md);
+  color: var(--text-primary);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-url {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-enter {
+  color: var(--text-faint);
+  opacity: 0;
+  transition: opacity 0.08s ease;
+}
+
+.palette-result-selected .palette-enter {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* ---- File rows in a multipart form ------------------------------------- */
+
+.kv-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.kv-value .kv-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.kv-kind {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.kv-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.kv-file-empty,
+.kv-file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-file-name {
+  border-style: solid;
+  background: var(--surface-overlay);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.kv-file-empty:hover,
+.kv-file-name:hover {
+  border-color: var(--accent-line);
+  color: var(--text-primary);
+}
+
+.kv-file-clear {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: var(--space-1);
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.kv-file-clear:hover {
+  color: var(--danger);
+}
+
+/* ===========================================================================
+   Inline variables
+   ===========================================================================
+
+   A real <input> does the editing; a highlight layer above it paints the
+   chips. The two must agree on every metric that affects text layout — font,
+   size, padding, letter spacing — or the chips drift away from the characters
+   they belong to. Everything shared lives on `.vinput-field, .vinput-layer`.
+   ========================================================================= */
+
+.vinput {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.vinput-field,
+.vinput-layer {
+  /* Anything here changes text metrics and must stay identical. */
+  font-family: var(--font-mono);
+  font-size: inherit;
+  line-height: normal;
+  letter-spacing: normal;
+  white-space: pre;
+  text-align: left;
+}
+
+.vinput-field {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  /* The layer above draws the text; this one only holds the caret and the
+     selection, both of which the browser paints for us. */
+  color: transparent;
+  caret-color: var(--text-primary);
+  background: transparent;
+}
+
+.vinput-field::placeholder {
+  /* Placeholders have no variables in them, so this layer shows them. */
+  color: var(--text-faint);
+}
+
+.vinput-field::selection {
+  background: var(--accent-soft);
+}
+
+.vinput-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: var(--text-primary);
+  /* Clicks fall through to the input; only chips opt back in. */
+  pointer-events: none;
+}
+
+/* ---- Chips ------------------------------------------------------------- */
+
+.vchip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: 3px;
+  border: 1px solid transparent;
+  /* Inset rather than padding: padding would widen the text and break the
+     alignment with the input beneath. */
+  box-shadow: 0 0 0 1px transparent;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.vchip-resolved,
+.vchip-secret {
+  background: var(--var-bg);
+  border-color: var(--var-border);
+  color: var(--var-fg);
+}
+
+.vchip-resolved:hover,
+.vchip-secret:hover {
+  background: var(--var-bg-strong);
+}
+
+.vchip-unresolved {
+  background: var(--var-missing-bg);
+  border-color: transparent;
+  color: var(--var-missing-fg);
+  text-decoration: underline wavy var(--var-missing-fg);
+  text-underline-offset: 2px;
+}
+
+.vchip-unresolved:hover {
+  background: var(--var-missing-bg-strong);
+}
+
+.vchip-lock {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+/* ---- Autocomplete ------------------------------------------------------ */
+
+.vsuggest {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 3px);
+  left: 0;
+  min-width: 220px;
+  max-width: 340px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.vsuggest-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.vsuggest-item-active {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.vsuggest-name {
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
+.vsuggest-value {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+}
+
+.vsuggest-create {
+  color: var(--accent);
+}
+
+/* ---- Popover ----------------------------------------------------------- */
+
+.varpop {
+  position: fixed;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.varpop-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.varpop-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.varpop-badge {
+  margin-left: auto;
+  padding: 1px var(--space-3);
+  border-radius: 999px;
+  background: var(--var-missing-bg-strong);
+  color: var(--var-missing-fg);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.varpop-badge-info {
+  background: var(--var-bg-strong);
+  color: var(--var-fg);
+}
+
+.varpop-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.varpop-label {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.varpop-secret {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.varpop-lock {
+  color: var(--text-faint);
+}
+
+.varpop-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+
+.varpop-readonly {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.varpop-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  margin-top: var(--space-1);
+}
+
+/* ---- CodeMirror body editor -------------------------------------------- */
+
+.cm-variable {
+  border-radius: 3px;
+  padding: 0 1px;
+  background: var(--var-bg);
+  color: var(--var-fg);
+  cursor: pointer;
+}
+
+.cm-variable-missing {
+  background: var(--var-missing-bg);
+  color: var(--var-missing-fg);
+  text-decoration: underline wavy var(--var-missing-fg);
+  text-underline-offset: 2px;
+}
+
+/* ---- Fitting a VariableInput into an existing field shape --------------
+   The wrapper takes the box (border, background, height); the field and the
+   layer share one padding so their text starts at the same pixel. */
+
+.vinput.url-input,
+.vinput.kv-input {
+  padding: 0;
+  background: transparent;
+  display: block;
+}
+
+.vinput.url-input {
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  font-size: var(--text-md);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.vinput.url-input:hover {
+  border-color: var(--border-strong);
+}
+
+.vinput.url-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.vinput.url-input .vinput-field,
+.vinput.url-input .vinput-layer {
+  padding: 0 var(--space-5);
+}
+
+.vinput.url-input .vinput-field {
+  height: 100%;
+}
+
+.vinput.kv-input {
+  height: 30px;
+  font-size: var(--text-sm);
+}
+
+.vinput.kv-input:hover,
+.vinput.kv-input:focus-within {
+  background: var(--surface-raised);
+}
+
+.vinput.kv-input:focus-within {
+  outline: 1px solid var(--accent);
+}
+
+.vinput.kv-input .vinput-field,
+.vinput.kv-input .vinput-layer {
+  padding: 0 var(--space-5);
+}
+
+.vinput.kv-input .vinput-field {
+  height: 100%;
+}
+
+/* A parked row reads as out of the request, chips included. */
+.kv-row-disabled .vinput-layer {
+  color: var(--text-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+/* The generic field shape, for auth and dialogs. */
+.vinput.input {
+  padding: 0;
+  height: 30px;
+}
+
+.vinput.input .vinput-field,
+.vinput.input .vinput-layer {
+  padding: 0 var(--space-5);
+}
+
+.vinput.input .vinput-field {
+  height: 100%;
+}
+
+/* No highlight layer above it, so this one shows its own text. */
+.vinput-field-plain {
+  color: var(--text-primary);
+}
+
+/* A captured value cannot be edited from the chip: running the request that
+   produced it replaces whatever were typed here. */
+.vchip-captured {
+  border-style: dashed;
+  cursor: default;
+}

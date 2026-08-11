@@ -1,0 +1,266 @@
+/* ===========================================================================
+   Binary previews: PDF, images and the generic file card
+   ===========================================================================
+   The preview fills the response pane and follows it when the divider moves.
+   Its chrome is one compact toolbar; the page itself is the content.
+   ========================================================================= */
+
+.binres {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.binres-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+
+/* ---------------------------------------------------------------------------
+   Toolbar, shared by the PDF and the image
+   ------------------------------------------------------------------------- */
+
+.pdf,
+.imgview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.pdf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-5);
+  flex-shrink: 0;
+  box-shadow: inset 0 -1px 0 var(--border-subtle);
+}
+
+.pdf-filename {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.pdf-pager,
+.pdf-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.pdf-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  transition:
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.pdf-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.pdf-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pdf-btn-active,
+.pdf-btn-active:hover {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+.pdf-page,
+.pdf-zoom-label,
+.imgview-size {
+  min-width: 46px;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.pdf-zoom-label {
+  padding: 0 var(--space-2);
+  height: 22px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.pdf-zoom-label:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.imgview-size {
+  min-width: auto;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+}
+
+/* ---------------------------------------------------------------------------
+   Pages
+
+   A neutral grey behind the paper, so a white page reads as a page rather than
+   as the panel itself.
+   ------------------------------------------------------------------------- */
+
+.pdf-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5) 0 var(--space-7);
+  background: var(--surface-base);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+/* The holder reserves the page's height before it is drawn, so the scrollbar
+   is correct from the start and never jumps as pages render. */
+.pdf-page-holder {
+  position: relative;
+  flex-shrink: 0;
+  background: #fff;
+  box-shadow: var(--shadow-md);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.pdf-canvas {
+  display: block;
+}
+
+.pdf-loading {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  color: var(--text-muted);
+}
+
+.pdf-failed {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-9);
+  text-align: center;
+}
+
+.pdf-failed-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.pdf-failed-hint {
+  margin: 0;
+  max-width: 46ch;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: var(--leading-normal);
+}
+
+/* ---------------------------------------------------------------------------
+   Images
+   ------------------------------------------------------------------------- */
+
+.imgview-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5);
+  background: var(--surface-base);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.imgview-stage-fit {
+  align-items: center;
+}
+
+.imgview-img {
+  display: block;
+  max-width: 100%;
+  /* A checkerboard shows transparency for what it is instead of pretending
+     the image has a white background. */
+  background-image:
+    linear-gradient(45deg, var(--surface-raised) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--surface-raised) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--surface-raised) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--surface-raised) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.imgview-stage-fit .imgview-img {
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* ---------------------------------------------------------------------------
+   The generic file card
+   ------------------------------------------------------------------------- */
+
+.binres-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-9);
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.binres-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.binres-hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  max-width: 46ch;
+  line-height: var(--leading-normal);
+}
+
+.binres-card .binres-actions {
+  box-shadow: none;
+  padding: 0;
+}

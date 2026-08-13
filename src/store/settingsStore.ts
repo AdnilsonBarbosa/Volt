@@ -2,6 +2,12 @@ import { create } from "zustand";
 import * as api from "../core/storage";
 import type { Capability, Plan } from "../core/capabilities";
 import { can } from "../core/capabilities";
+import {
+  applyNetworkConfig,
+  emptyNetworkConfig,
+  sanitizeNetwork,
+  type NetworkConfig,
+} from "../core/network";
 
 /**
  * User preferences.
@@ -36,6 +42,20 @@ export interface Settings {
   /** Where the divider sits, as a fraction of the main area. */
   splitRatio: number;
   channel: ReleaseChannel;
+  /**
+   * Proxy, client certificate and trust store.
+   *
+   * Persisted with the proxy password always blank: the real one lives in the
+   * OS credential vault, and only Rust ever holds it.
+   */
+  network: NetworkConfig;
+  /**
+   * Where collections are written as folders, when none is chosen.
+   *
+   * Empty means wherever the platform keeps documents. Set this to the folder
+   * you keep repositories in and saving a collection stops asking anything.
+   */
+  collectionsRoot: string;
 }
 
 export type SplitOrientation = "horizontal" | "vertical";
@@ -56,6 +76,8 @@ export const DEFAULT_SETTINGS: Settings = {
   splitOrientation: "horizontal",
   splitRatio: DEFAULT_SPLIT,
   channel: "stable",
+  network: emptyNetworkConfig(),
+  collectionsRoot: "",
 };
 
 /** An even division — what a double-click on the divider restores. */
@@ -69,10 +91,20 @@ const STATE_KEY = "settings";
 interface SettingsState extends Settings {
   plan: Plan;
   loaded: boolean;
+  /** Whether a proxy password is held in the vault. Never the value itself. */
+  hasProxyPassword: boolean;
 
   /** Applies the stored settings, called once during startup. */
   hydrate: (raw: string | undefined, plan: Plan) => void;
   set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  /**
+   * Sends network settings to Rust, which rebuilds the HTTP clients.
+   *
+   * Only stored once Rust has accepted them, so a proxy address that is not
+   * one leaves the working settings in place. Resolves to the reason it was
+   * refused, or `null` when it took.
+   */
+  applyNetwork: (config: NetworkConfig) => Promise<string | null>;
   reset: () => void;
   allows: (capability: Capability) => boolean;
 }
@@ -143,6 +175,9 @@ function sanitize(input: Partial<Settings>): Settings {
       input.splitOrientation === "vertical" ? "vertical" : DEFAULT_SETTINGS.splitOrientation,
     splitRatio: clamp(input.splitRatio, DEFAULT_SPLIT, SPLIT_RANGE),
     channel: input.channel === "beta" ? "beta" : "stable",
+    network: sanitizeNetwork(input.network),
+    collectionsRoot:
+      typeof input.collectionsRoot === "string" ? input.collectionsRoot : "",
   };
 }
 
@@ -155,11 +190,37 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...DEFAULT_SETTINGS,
   plan: "free",
   loaded: false,
+  hasProxyPassword: false,
 
   hydrate: (raw, plan) => {
     const settings = sanitize(parse(raw));
     set({ ...settings, plan, loaded: true });
     applyToDocument(settings);
+
+    // The HTTP clients are built at startup with defaults; anything the user
+    // configured has to be pushed across before the first request. Best
+    // effort: a certificate that has since been moved must not stop Volt from
+    // starting, and the settings screen will say so when it is opened.
+    applyNetworkConfig(settings.network)
+      .then((status) => set({ hasProxyPassword: status.hasProxyPassword }))
+      .catch(() => {});
+  },
+
+  applyNetwork: async (config) => {
+    try {
+      const status = await applyNetworkConfig(config);
+      // Whatever is persisted must never carry the password, and the flag is
+      // no longer "dirty" once the vault has it.
+      const stored: NetworkConfig = {
+        ...config,
+        proxy: { ...config.proxy, password: "", passwordDirty: false },
+      };
+      set({ network: stored, hasProxyPassword: status.hasProxyPassword });
+      persist(pickSettings({ ...get(), network: stored }));
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
   },
 
   set: (key, value) => {

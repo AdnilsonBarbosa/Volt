@@ -11,6 +11,8 @@ import {
   prepareInput,
 } from "../../core/import/detect";
 import { persistImport, type PersistOutcome } from "../../core/import/persist";
+import { batchTotals, parseBatch, type BatchOutcome } from "../../core/import/batch";
+import { baseName, looksLikeZip, readZip, ZipError } from "../../core/import/zip";
 import { auditVariables, type VariableAudit } from "../../core/import/variables";
 import {
   countResult,
@@ -59,6 +61,8 @@ export function SmartImport({ onClose }: SmartImportProps) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [showWarnings, setShowWarnings] = useState(false);
+  /** Set when several files were taken at once; drives the per-file summary. */
+  const [batch, setBatch] = useState<BatchOutcome | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -76,12 +80,111 @@ export function SmartImport({ onClose }: SmartImportProps) {
     }
   }, []);
 
-  // Dropping anywhere on the dialog accepts the file.
+  /**
+   * Takes whatever was dropped or picked.
+   *
+   * One file behaves as it always has — shown in the box so it can be read and
+   * the format confirmed. Several go straight to a combined preview, because
+   * exporting a Postman workspace gives one file per collection and reviewing
+   * twenty textareas would be worse than useless.
+   */
+  const readFiles = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+
+      setError(null);
+      setBusy(true);
+      try {
+        const contents: { name: string; text: string }[] = [];
+        const unreadable: { name: string; reason: string }[] = [];
+        let expandedAnArchive = false;
+
+        for (const file of files) {
+          const bytes = new Uint8Array(await file.arrayBuffer().catch(() => new ArrayBuffer(0)));
+
+          // A Postman export arrives as a zip. Reading it here saves the user
+          // unzipping it just so the importer can see inside.
+          if (looksLikeZip(bytes)) {
+            expandedAnArchive = true;
+            try {
+              const archive = await readZip(bytes);
+              contents.push(
+                ...archive.entries.map((entry) => ({ name: baseName(entry.name), text: entry.text })),
+              );
+              unreadable.push(...archive.skipped);
+            } catch (caught) {
+              unreadable.push({
+                name: file.name,
+                reason: caught instanceof ZipError ? caught.message : "the archive could not be read",
+              });
+            }
+            continue;
+          }
+
+          contents.push({ name: file.name, text: new TextDecoder("utf-8").decode(bytes) });
+        }
+
+        // One plain file still behaves as it always has: shown in the box so the
+        // format can be checked and corrected before importing.
+        if (files.length === 1 && !expandedAnArchive && contents.length === 1) {
+          setText(contents[0].text);
+          setFileName(contents[0].name);
+          return;
+        }
+
+        const parsed = parseBatch(contents, {
+          collections: collections.map((c) => c.name),
+          environments: environments.map((e) => e.name),
+        });
+
+        // Members the archive would not give up are listed beside the files that
+        // parsed, so "18 of 20" is visible rather than implied.
+        const outcome: BatchOutcome = {
+          ...parsed,
+          failed: parsed.failed + unreadable.length,
+          entries: [
+            ...parsed.entries,
+            ...unreadable.map((item) => ({
+              fileName: item.name,
+              format: null,
+              collections: 0,
+              environments: 0,
+              requests: 0,
+              error: { message: item.reason },
+            })),
+          ],
+        };
+
+        if (outcome.merged.collections.length === 0 && outcome.merged.environments.length === 0) {
+          setBatch(outcome);
+          setError({
+            message: `None of the ${files.length} files could be read.`,
+            hint: "Export from Postman as Collection v2.1, or check the files are the exported JSON.",
+          });
+          return;
+        }
+
+        setBatch(outcome);
+        setFileName(undefined);
+        setStage({
+          kind: "preview",
+          result: outcome.merged,
+          audit: auditVariables(outcome.merged, knownVariables),
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    // `knownVariables` is derived from `environments`, which is in the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [readFile, collections, environments],
+  );
+
+  // Dropping anywhere on the dialog accepts the files.
   const onDrop = (event: React.DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    const file = event.dataTransfer.files[0];
-    if (file) void readFile(file);
+    void readFiles(Array.from(event.dataTransfer.files));
   };
 
   /** Variables the workspace already provides, so they are not called missing. */
@@ -117,10 +220,10 @@ export function SmartImport({ onClose }: SmartImportProps) {
       if (outcome.environments > 0) {
         await refreshEnvironments();
 
-        // An imported collection's variables are useless until an environment
-        // holding them is active. Selecting one here is what makes
-        // `{{tipoDocumentoId}}` resolve straight after an import — without it
-        // every template imports fine and then fails to send.
+        // Only an imported *environment file* gets here now: a collection's
+        // own variables go onto the collection, which is always on and needs
+        // no selecting. An environment that nothing has selected would still
+        // be inert, so the first one imported is made active.
         //
         // A selection the user already made is left alone.
         if (activeEnvironmentId === null && outcome.environmentIds[0]) {
@@ -153,21 +256,24 @@ export function SmartImport({ onClose }: SmartImportProps) {
         >
           <div className="import-drop-head">
             <Upload size={16} />
-            <span>Drop a file here, or paste the content below.</span>
+            <span>Drop files or a .zip here, or paste the content below.</span>
             <button className="tool-btn" onClick={() => fileInputRef.current?.click()}>
-              Choose file
+              Choose files
             </button>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".json,.yaml,.yml,.txt,.sh"
+              multiple
+              accept=".json,.yaml,.yml,.txt,.sh,.zip"
               className="import-file-input"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void readFile(file);
-              }}
+              onChange={(e) => void readFiles(Array.from(e.target.files ?? []))}
             />
           </div>
+
+          <p className="import-hint">
+            A Postman <em>Export Data</em> zip can be dropped as it downloaded — every collection
+            and environment inside comes over in one step. Several loose files work the same way.
+          </p>
 
           <textarea
             className="import-textarea"
@@ -225,7 +331,12 @@ export function SmartImport({ onClose }: SmartImportProps) {
         </div>
       )}
 
-      {stage.kind === "preview" && <Preview result={stage.result} audit={stage.audit} />}
+      {stage.kind === "preview" && (
+        <>
+          {batch && <BatchSummary outcome={batch} />}
+          <Preview result={stage.result} audit={stage.audit} />
+        </>
+      )}
 
       {stage.kind === "done" && (
         <Report
@@ -237,6 +348,66 @@ export function SmartImport({ onClose }: SmartImportProps) {
         />
       )}
     </Modal>
+  );
+}
+
+/**
+ * What each file in a multi-file import turned out to be.
+ *
+ * Shown above the usual preview rather than instead of it: the preview answers
+ * "what will I get", this answers "did every file come through". A file that
+ * failed is named — silently importing nineteen of twenty would be worse than
+ * refusing all twenty.
+ */
+function BatchSummary({ outcome }: { outcome: BatchOutcome }) {
+  const totals = batchTotals(outcome);
+  const workspaceClashes = outcome.duplicates.filter((d) => d.against === "workspace");
+  const batchClashes = outcome.duplicates.filter((d) => d.against === "batch");
+
+  return (
+    <div className="import-batch">
+      <div className="import-batch-head">
+        <strong>{outcome.entries.length} files</strong> — {totals.collections} collections,{" "}
+        {totals.environments} environments, {totals.requests} requests
+        {outcome.failed > 0 && (
+          <span className="import-batch-failed"> · {outcome.failed} could not be read</span>
+        )}
+      </div>
+
+      <ul className="import-batch-list">
+        {outcome.entries.map((entry) => (
+          <li
+            key={entry.fileName}
+            className={entry.error ? "import-batch-item-bad" : "import-batch-item"}
+          >
+            <FileJson size={12} />
+            <span className="import-batch-name">{entry.fileName}</span>
+            {entry.error ? (
+              <span className="import-batch-note">{entry.error.message}</span>
+            ) : (
+              <span className="import-batch-note">
+                {FORMAT_LABELS[entry.format!] ?? entry.format}
+                {entry.requests > 0 && ` · ${entry.requests} requests`}
+                {entry.environments > 0 && ` · ${entry.environments} environments`}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {workspaceClashes.length > 0 && (
+        <p className="import-batch-duplicates">
+          Already in this workspace: {workspaceClashes.map((d) => d.name).join(", ")}. They will be
+          imported alongside the existing ones, with a numbered name — nothing is overwritten.
+        </p>
+      )}
+
+      {batchClashes.length > 0 && (
+        <p className="import-batch-duplicates">
+          Repeated across the chosen files: {batchClashes.map((d) => d.name).join(", ")}.
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -17,6 +17,10 @@ pub enum StorageError {
     Corrupt(String),
     /// Stored JSON no longer matches the model.
     Decode(String),
+    /// The OS credential vault refused a write. Distinct from [`Self::Sqlite`]
+    /// because "the change could not be saved" sends the reader looking at the
+    /// database, and the database was never the problem.
+    Vault(String),
     Sqlite(String),
 }
 
@@ -29,6 +33,7 @@ impl StorageError {
             StorageError::InvalidRelation(_) => "invalid_relation",
             StorageError::Corrupt(_) => "corrupted_data",
             StorageError::Decode(_) => "corrupted_data",
+            StorageError::Vault(_) => "vault_failed",
             StorageError::Sqlite(_) => "storage_failed",
         }
     }
@@ -41,6 +46,9 @@ impl StorageError {
             StorageError::InvalidRelation(detail) => detail.clone(),
             StorageError::Corrupt(_) | StorageError::Decode(_) => {
                 "Some stored data could not be read.".into()
+            }
+            StorageError::Vault(_) => {
+                "The credential could not be saved to the system credential store.".into()
             }
             StorageError::Sqlite(_) => "The change could not be saved.".into(),
         }
@@ -61,6 +69,10 @@ impl StorageError {
             StorageError::Corrupt(_) | StorageError::Decode(_) => {
                 Some("The rest of your data is still available. Check the log file for details.".into())
             }
+            StorageError::Vault(_) => Some(
+                "Nothing was changed. The value is still usable for this session. Check the log file for what the vault reported."
+                    .into(),
+            ),
             StorageError::Sqlite(_) => Some("Check the log file for details.".into()),
             StorageError::InvalidRelation(_) => None,
         }
@@ -74,6 +86,7 @@ impl StorageError {
             | StorageError::InvalidRelation(d)
             | StorageError::Corrupt(d)
             | StorageError::Decode(d)
+            | StorageError::Vault(d)
             | StorageError::Sqlite(d) => d.clone(),
             StorageError::NotFound(w) => format!("{w} not found"),
         }

@@ -1,10 +1,23 @@
+use crate::auth::AuthConfig;
+use crate::secrets::{SecretRef, SecretStore};
 use crate::storage::error::StorageError;
 use crate::storage::models::{new_id, now_millis, Collection};
 use crate::storage::{folders, requests};
 use rusqlite::{params, Connection, Row};
 use std::collections::HashMap;
 
+/// A collection written before authorization existed has the column default;
+/// an unreadable one is treated as "no auth" rather than failing the whole
+/// listing, because a malformed column must not make a collection unopenable.
+fn decode_auth(raw: &str) -> AuthConfig {
+    if raw.trim().is_empty() {
+        return AuthConfig::default();
+    }
+    serde_json::from_str(raw).unwrap_or_default()
+}
+
 fn from_row(row: &Row) -> rusqlite::Result<Collection> {
+    let auth_raw: String = row.get("auth")?;
     Ok(Collection {
         id: row.get("id")?,
         workspace_id: row.get("workspace_id")?,
@@ -13,10 +26,14 @@ fn from_row(row: &Row) -> rusqlite::Result<Collection> {
         sort_order: row.get("sort_order")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
+        environment_id: row.get("environment_id")?,
+        auth: decode_auth(&auth_raw),
+        folder_path: row.get("folder_path")?,
     })
 }
 
-const SELECT: &str = "SELECT id, workspace_id, name, description, sort_order, created_at, updated_at
+const SELECT: &str = "SELECT id, workspace_id, name, description, sort_order, created_at,
+                             updated_at, environment_id, auth, folder_path
                       FROM collections";
 
 pub fn list(conn: &Connection, workspace_id: &str) -> Result<Vec<Collection>, StorageError> {
@@ -64,6 +81,12 @@ pub fn create(
         sort_order: next_order,
         created_at: now,
         updated_at: now,
+        // Nothing chosen yet: the collection uses whatever is active until the
+        // user picks one, rather than clearing the selection on first open.
+        environment_id: None,
+        auth: AuthConfig::default(),
+        // Linked the first time the collection is written out as files.
+        folder_path: String::new(),
     };
 
     conn.execute(
@@ -123,7 +146,135 @@ pub fn delete(
     for request_id in doomed {
         store.delete_request_auth(&request_id);
     }
+    // The collection's own credential outlives the row unless it is removed
+    // here: nothing else points at it once the collection is gone.
+    store.delete_collection_auth(id);
     Ok(())
+}
+
+/// Moves any literal credential in a collection's auth into the OS vault.
+///
+/// Same rule as a request's Authorization tab: `{{token}}` is a reference and
+/// stays in the column, a typed value is a credential and does not.
+fn store_auth_secrets(
+    store: &SecretStore,
+    collection_id: &str,
+    auth: &AuthConfig,
+) -> Result<(), StorageError> {
+    for field in crate::auth::SECRET_FIELDS {
+        let reference = SecretRef::CollectionAuth {
+            collection_id: collection_id.to_string(),
+            field: (*field).to_string(),
+        };
+        let value = auth
+            .secret_field_values()
+            .into_iter()
+            .find(|(name, _)| name == field)
+            .map(|(_, value)| value);
+
+        let result = match value {
+            Some(value) => store.set(&reference, &value),
+            // No literal value for this field any more.
+            None => store.delete(&reference),
+        };
+
+        if let Err(e) = result {
+            crate::log_warn!("secrets", "could not store a collection credential: {e}");
+            return Err(StorageError::Vault(format!("collection auth {field}: {e}")));
+        }
+    }
+    Ok(())
+}
+
+/// Reads a collection's stored credentials back into its auth config.
+pub fn load_auth_secrets(store: &SecretStore, collection_id: &str, auth: &mut AuthConfig) {
+    for field in crate::auth::SECRET_FIELDS {
+        let reference = SecretRef::CollectionAuth {
+            collection_id: collection_id.to_string(),
+            field: (*field).to_string(),
+        };
+        if let Ok(Some(value)) = store.get(&reference) {
+            auth.set_secret_field(field, value);
+        }
+    }
+}
+
+/// The authorization requests in this collection inherit, credentials included.
+///
+/// This is what the send path uses, moments before the request goes out. The
+/// values it returns are the real ones, so nothing outside Rust should call it
+/// except the collection's own editor.
+pub fn auth_with_secrets(
+    conn: &Connection,
+    store: &SecretStore,
+    id: &str,
+) -> Result<AuthConfig, StorageError> {
+    let mut auth = get(conn, id)?.auth;
+    load_auth_secrets(store, id, &mut auth);
+    Ok(auth)
+}
+
+/// Replaces the authorization every request in the collection inherits.
+pub fn set_auth(
+    conn: &Connection,
+    store: &SecretStore,
+    id: &str,
+    auth: &AuthConfig,
+) -> Result<Collection, StorageError> {
+    get(conn, id)?;
+    store_auth_secrets(store, id, auth)?;
+
+    let stored = serde_json::to_string(&auth.without_secrets())?;
+    conn.execute(
+        "UPDATE collections SET auth = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, stored, now_millis()],
+    )?;
+
+    get(conn, id)
+}
+
+/// Remembers where a collection is written out as files.
+///
+/// Empty unlinks it. The folder itself is never touched here — forgetting
+/// where a collection was written must not delete what was written.
+pub fn set_folder_path(
+    conn: &Connection,
+    id: &str,
+    folder_path: &str,
+) -> Result<Collection, StorageError> {
+    let changed = conn.execute(
+        "UPDATE collections SET folder_path = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, folder_path.trim(), now_millis()],
+    )?;
+    if changed == 0 {
+        return Err(StorageError::NotFound("collection"));
+    }
+    get(conn, id)
+}
+
+/// Remembers which environment a collection works against.
+///
+/// `None` clears it, which puts the collection back to following whatever is
+/// active rather than forcing a choice.
+pub fn set_environment(
+    conn: &Connection,
+    id: &str,
+    environment_id: Option<&str>,
+) -> Result<Collection, StorageError> {
+    // Checked rather than trusted: a stale id from the UI would otherwise be
+    // stored and silently resolve to nothing on the next open.
+    if let Some(environment_id) = environment_id {
+        crate::storage::environments::get(conn, environment_id)?;
+    }
+
+    let changed = conn.execute(
+        "UPDATE collections SET environment_id = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, environment_id, now_millis()],
+    )?;
+    if changed == 0 {
+        return Err(StorageError::NotFound("collection"));
+    }
+    get(conn, id)
 }
 
 pub fn reorder(conn: &Connection, ordered_ids: &[String]) -> Result<(), StorageError> {
@@ -150,6 +301,14 @@ pub fn duplicate(
         &format!("{} Copy", source.name),
         &source.description,
     )?;
+
+    // Read through the vault so the copy is independently usable: a duplicate
+    // whose requests inherit an auth with no credential behind it would fail
+    // on the first send with nothing to explain it.
+    let auth = auth_with_secrets(conn, store, id)?;
+    if auth.is_active() {
+        set_auth(conn, store, &copy.id, &auth)?;
+    }
 
     // Old folder id -> new folder id, filled parent-first so a child always
     // finds its parent already remapped.

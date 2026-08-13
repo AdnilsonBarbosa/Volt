@@ -64,9 +64,11 @@ fn spec(id: &str, url: &str) -> RequestSpec {
             body_type: BodyType::None,
             raw: None,
             form: None,
+            graphql_variables: None,
         },
         timeout_ms: Some(15_000),
         follow_redirects: Some(true),
+        digest: None,
     }
 }
 

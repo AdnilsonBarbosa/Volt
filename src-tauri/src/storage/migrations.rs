@@ -122,6 +122,62 @@ const V3_TESTS: &str = r#"
 ALTER TABLE saved_requests ADD COLUMN tests TEXT NOT NULL DEFAULT '{}';
 "#;
 
+/// The environment a collection works against.
+///
+/// Opening any request in a collection selects it, so the environment follows
+/// the work instead of being chosen by hand each time. Nullable, because a
+/// collection that has never picked one should keep using whatever is active
+/// rather than clearing it.
+///
+/// `ON DELETE SET NULL` so deleting an environment leaves collections pointing
+/// at nothing rather than at an id that no longer resolves.
+const V4_COLLECTION_ENVIRONMENT: &str = r#"
+ALTER TABLE collections
+    ADD COLUMN environment_id TEXT REFERENCES environments(id) ON DELETE SET NULL;
+"#;
+
+/// Authorization defined once on a collection.
+///
+/// A request whose auth type is `inherit` takes this instead of carrying its
+/// own copy of the token — the same shape Postman uses, and the reason a
+/// collection of forty endpoints needs the credential entered once.
+///
+/// Literal credentials are stripped before the column is written, exactly as
+/// they are for a request: what is stored here is the shape of the auth, never
+/// the secret.
+const V5_COLLECTION_AUTH: &str = r#"
+ALTER TABLE collections ADD COLUMN auth TEXT NOT NULL DEFAULT '{}';
+"#;
+
+/// Where a collection is written out as files.
+///
+/// Remembered rather than asked for each time: without it every commit would
+/// begin with a folder picker, and git integration on top of that would be
+/// unusable. Empty means the collection is not linked to a folder.
+const V6_COLLECTION_FOLDER: &str = r#"
+ALTER TABLE collections ADD COLUMN folder_path TEXT NOT NULL DEFAULT '';
+"#;
+
+/// Variable layers: globals, and variables that belong to a collection.
+///
+/// One active environment is only a constraint when it is the *only* place a
+/// value can live. Postman and Bruno both have exactly one active environment
+/// and make it workable with layers underneath, and this is that.
+///
+/// Built on the environments table rather than beside it: the value, the
+/// enabled flag and — the part that matters — moving a secret into the OS
+/// vault are all already written and tested there. A second implementation of
+/// that would be a second place for a credential to leak.
+///
+/// `kind` keeps them apart so the environment picker still lists only
+/// environments. `collection_id` is set only for `collection` rows.
+const V7_VARIABLE_LAYERS: &str = r#"
+ALTER TABLE environments ADD COLUMN kind TEXT NOT NULL DEFAULT 'environment';
+ALTER TABLE environments ADD COLUMN collection_id TEXT REFERENCES collections(id) ON DELETE CASCADE;
+CREATE INDEX idx_environments_kind ON environments(workspace_id, kind);
+CREATE UNIQUE INDEX idx_environments_collection ON environments(collection_id) WHERE collection_id IS NOT NULL;
+"#;
+
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 1,
@@ -137,6 +193,26 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 3,
         name: "request assertions and captures",
         sql: V3_TESTS,
+    },
+    Migration {
+        version: 4,
+        name: "collection environment",
+        sql: V4_COLLECTION_ENVIRONMENT,
+    },
+    Migration {
+        version: 5,
+        name: "collection authorization",
+        sql: V5_COLLECTION_AUTH,
+    },
+    Migration {
+        version: 6,
+        name: "collection folder path",
+        sql: V6_COLLECTION_FOLDER,
+    },
+    Migration {
+        version: 7,
+        name: "global and collection variables",
+        sql: V7_VARIABLE_LAYERS,
     },
 ];
 
@@ -169,7 +245,20 @@ pub fn run(conn: &mut Connection) -> Result<i32, StorageError> {
 
     let start = version;
     for migration in MIGRATIONS.iter().filter(|m| m.version > start) {
-        let tx = conn.transaction()?;
+        // Immediate, so the write lock is taken at BEGIN rather than at the
+        // first statement. A deferred transaction would let a second instance
+        // read the version, queue behind the first, and then run a migration
+        // that had already been applied while it waited.
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+
+        // Re-read under that lock: the version checked before the loop is what
+        // *was* true. Two instances starting together both see 0 there, and
+        // only this decides which of them actually applies the migration.
+        let current: i32 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if current >= migration.version {
+            version = current;
+            continue;
+        }
 
         tx.execute_batch(migration.sql).map_err(|e| {
             StorageError::Migration(format!(

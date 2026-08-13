@@ -9,6 +9,7 @@
 import { parse as parseYaml } from "yaml";
 import { codeImporter } from "./code/importer";
 import { curlImporter } from "./curl";
+import { folderFileKind, folderFileMessage } from "./folder";
 import { openApiImporter } from "./openapi";
 import { postmanCollectionImporter, postmanEnvironmentImporter } from "./postman";
 import { voltImporter } from "./volt";
@@ -150,6 +151,14 @@ export function parseImport(
 
   const format = options.forceFormat ?? detectFormat(input).format;
   if (format === "unknown") {
+    // Consulted only once every importer has declined, so a file that would
+    // have imported can never be intercepted here.
+    const kind = folderFileKind(input.json);
+    if (kind) {
+      const { message, hint } = folderFileMessage(kind);
+      throw new ImportError(message, hint);
+    }
+
     throw new ImportError(
       "The content was not recognised.",
       "Volt imports its own collections, cURL commands, code snippets, Postman collections and environments, and OpenAPI or Swagger documents.",

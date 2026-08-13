@@ -373,3 +373,57 @@ describe("generate then import", () => {
     expect(created[0].method).toBe("GET");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Syntax colouring
+// ---------------------------------------------------------------------------
+
+describe("the generated code is coloured", () => {
+  /** The token kinds actually painted in the panel. */
+  const kinds = (panel: HTMLElement) =>
+    new Set(
+      [...panel.querySelectorAll<HTMLElement>("[class^='jk-']")].map(
+        (el) => el.className.replace("jk-", ""),
+      ),
+    );
+
+  const textOf = (panel: HTMLElement, kind: string) =>
+    [...panel.querySelectorAll<HTMLElement>(`.jk-${kind}`)].map((el) => el.textContent);
+
+  // Two full application boots between them, not four: the tokeniser itself
+  // has thorough unit tests in `core/highlight.test.ts`, and what these are
+  // for is proving the wiring reaches the screen.
+  it("colours the command, its flags, and a second language", async () => {
+    const user = await boot();
+    await openRequestWithUrl(user, "https://api.example.com/users");
+    const panel = await openCodePanel(user);
+
+    // Anything at all, rather than the single uncoloured run it used to be.
+    await waitFor(() => expect(kinds(panel).size).toBeGreaterThan(1));
+    expect(textOf(panel, "kw")).toContain("curl");
+    expect(textOf(panel, "flag")).toContain("-X");
+
+    await user.selectOptions(within(panel).getByRole("combobox"), "python-requests");
+    await waitFor(() => expect(textOf(panel, "kw")).toContain("import"));
+  });
+
+  it("reads the JSON body inside the quoted argument", async () => {
+    // The whole point: the document you actually read was one colour.
+    const user = await boot();
+    await openRequestWithUrl(user, "https://api.example.com/entrevistas");
+
+    await user.click(screen.getByRole("tab", { name: /body/i }));
+    await user.click(screen.getByRole("button", { name: "JSON" }));
+
+    const editor = document.querySelector(".cm-content") as HTMLElement;
+    await user.click(editor);
+    await user.paste('{"idEntrevista": 5, "tipoServico": "PEPE"}');
+
+    const panel = await openCodePanel(user);
+
+    await waitFor(() => expect(textOf(panel, "key")).toContain('"idEntrevista"'));
+    expect(textOf(panel, "key")).toContain('"tipoServico"');
+    expect(textOf(panel, "str")).toContain('"PEPE"');
+    expect(textOf(panel, "num")).toContain("5");
+  });
+});

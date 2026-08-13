@@ -3,10 +3,12 @@ import {
   ChevronRight,
   ChevronDown,
   Folder as FolderIcon,
+  FolderGit2,
   FolderOpen,
   Layers,
   Plus,
   Search,
+  Settings,
 } from "lucide-react";
 import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { TruncatedName } from "../ui/TruncatedName";
@@ -29,6 +31,7 @@ export function CollectionTree() {
   const query = useLibraryStore((s) => s.treeQuery);
   const setQuery = useLibraryStore((s) => s.setTreeQuery);
   const hasCollections = useLibraryStore((s) => s.tree.collections.length > 0);
+  const openGit = useLibraryStore((s) => s.openGit);
   const [menu, setMenu] = useState<MenuState | null>(null);
 
   const openMenu = (event: React.MouseEvent, items: MenuItem[]) => {
@@ -65,6 +68,24 @@ export function CollectionTree() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        {/* One repository for every collection, so this belongs beside the
+            list rather than inside any one of them. */}
+        <button
+          className="tree-add"
+          title="Git — commit and push the collections folder"
+          aria-label="Open the git screen"
+          onClick={openGit}
+        >
+          <FolderGit2 size={14} />
+        </button>
+        <button
+          className="tree-add"
+          title="Open a collection folder…"
+          aria-label="Open a collection folder"
+          onClick={() => void actions.importCollectionFromFolder()}
+        >
+          <FolderOpen size={14} />
+        </button>
         <button
           className="tree-add"
           title="New collection"
@@ -115,7 +136,12 @@ function ContainerRow({
   const toggle = useLibraryStore((s) => s.toggleExpanded);
   const selected = useLibraryStore((s) => s.selectedNodeId === node.id);
   const select = useLibraryStore((s) => s.selectNode);
+  const openSettings = useLibraryStore((s) => s.openCollectionSettings);
   const startRun = useRunnerStore((s) => s.start);
+  // Opens the panel without running, so a data file and iterations can be set
+  // first. Running straight away and offering the options afterwards would
+  // mean every data-driven run starts with a wasted pass.
+  const prepareRun = useRunnerStore((s) => s.prepare);
 
   const isCollection = node.kind === "collection";
   const collectionId = isCollection ? node.id : node.collectionId;
@@ -127,6 +153,43 @@ function ContainerRow({
           id: "run",
           label: "Run collection",
           onClick: () => void startRun({ kind: "collection", id: node.id }),
+        },
+        {
+          id: "run-options",
+          label: "Run with data…",
+          onClick: () => prepareRun({ kind: "collection", id: node.id }),
+        },
+        {
+          id: "settings",
+          label: "Collection settings…",
+          onClick: () => openSettings(node.id, "auth"),
+        },
+        {
+          // Its own entry for the same reason git has one. This is where a
+          // collection's `baseUrl` belongs, and someone looking for it is
+          // looking for the word "variables" — not for a settings screen.
+          id: "variables",
+          label: "Variables…",
+          onClick: () => openSettings(node.id, "variables"),
+        },
+        {
+          // Its own entry: git under a menu item called "Authorization…" was
+          // unfindable, which is exactly how it was reported.
+          id: "git",
+          label: "Folder & Git…",
+          onClick: () => openSettings(node.id, "git"),
+        },
+        {
+          // No ellipsis: it no longer asks anything. The collection goes to
+          // the folder it already has, or to one under the collections root.
+          id: "to-folder",
+          label: "Save to folder",
+          onClick: () => void actions.exportCollectionToFolder(node.id),
+        },
+        {
+          id: "to-other-folder",
+          label: "Save to another folder…",
+          onClick: () => void actions.exportCollectionToFolder(node.id, true),
         },
         { id: "export", label: "Export…", onClick: () => void openExport(node.id) },
         { id: "d0", label: "", divider: true, onClick: () => {} },
@@ -170,6 +233,11 @@ function ContainerRow({
           id: "run",
           label: "Run folder",
           onClick: () => void startRun({ kind: "folder", id: node.id }),
+        },
+        {
+          id: "run-options",
+          label: "Run with data…",
+          onClick: () => prepareRun({ kind: "folder", id: node.id }),
         },
         { id: "d0", label: "", divider: true, onClick: () => {} },
         {
@@ -235,6 +303,23 @@ function ContainerRow({
           )}
         </span>
         <TruncatedName name={node.name} className="tree-name" />
+
+        {/* Right-click is where the rest of a collection's actions live, but
+            the shared token is the one people go looking for and do not think
+            to right-click for. */}
+        {isCollection && (
+          <button
+            className="tree-row-action"
+            title="Collection authorization"
+            aria-label={`Settings for ${node.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              openSettings(node.id);
+            }}
+          >
+            <Settings size={12} />
+          </button>
+        )}
       </div>
 
       {expanded &&

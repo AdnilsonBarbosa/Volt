@@ -46,25 +46,30 @@ const COLLECTION = {
 const input = (json: unknown): DetectInput => ({ text: JSON.stringify(json), json });
 
 describe("Postman collection variables", () => {
-  it("imports the collection variables", () => {
+  /** The collection's own variables, which need nothing selected to apply. */
+  const collectionVariables = (result: { collections: { variables?: { name: string; value: string; enabled: boolean }[] }[] }) =>
+    result.collections[0].variables ?? [];
+
+  it("imports the collection variables onto the collection", () => {
     const result = parseImport(input(COLLECTION).text);
 
-    expect(result.environments).toHaveLength(1);
-    const names = result.environments[0].variables.map((v) => v.name);
+    // Not an environment: an environment would have to be selected first.
+    expect(result.environments).toHaveLength(0);
+    const names = collectionVariables(result).map((v) => v.name);
     expect(names).toContain("baseUrl");
     expect(names).toContain("tipoDocumentoId");
   });
 
   it("preserves the value of an imported variable", () => {
     const result = parseImport(input(COLLECTION).text);
-    const variable = result.environments[0].variables.find((v) => v.name === "tipoDocumentoId");
+    const variable = collectionVariables(result).find((v) => v.name === "tipoDocumentoId");
     expect(variable?.value).toBe("10");
     expect(variable?.enabled).toBe(true);
   });
 
   it("preserves the exact case of a variable name", () => {
     const result = parseImport(input(COLLECTION).text);
-    const names = result.environments[0].variables.map((v) => v.name);
+    const names = collectionVariables(result).map((v) => v.name);
     expect(names).toContain("tipoDocumentoId");
     expect(names).not.toContain("tipodocumentoid");
   });
@@ -125,7 +130,12 @@ describe("referenced variables", () => {
   it("reports which referenced variables the import did not define", () => {
     const result = parseImport(input(COLLECTION).text);
     const referenced = collectReferencedVariables(result);
-    const defined = new Set(result.environments.flatMap((e) => e.variables.map((v) => v.name)));
+    // Both places an import defines a name, or every collection variable
+    // would be reported as missing.
+    const defined = new Set([
+      ...result.collections.flatMap((c) => c.variables?.map((v) => v.name) ?? []),
+      ...result.environments.flatMap((e) => e.variables.map((v) => v.name)),
+    ]);
 
     const unresolved = [...referenced].filter((name) => !defined.has(name));
     expect(unresolved).toEqual(["entidadeId"]);

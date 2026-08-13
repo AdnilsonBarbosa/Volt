@@ -25,8 +25,13 @@
    Top bar
 
    Deliberately light. Identity and workspace on the left, the one creating
-   action in the middle, and the three ways out of the current screen on the
-   right. Everything else belongs where it is used.
+   Two halves, divided by what they are rather than by where they fit.
+
+   Left: what you are working *in* — the workspace and the environment, side
+   by side, because they answer the same question. They used to be separated
+   by the New Request button, which made them read as unrelated controls.
+
+   Right: everything that *does* something. One place to look for an action.
    ------------------------------------------------------------------------- */
 
 .topbar {
@@ -41,7 +46,6 @@
 }
 
 .topbar-left,
-.topbar-center,
 .topbar-right {
   display: flex;
   align-items: center;
@@ -49,8 +53,10 @@
   min-width: 0;
 }
 
+/* Takes the slack, so the actions stay pinned to the right edge whatever the
+   workspace is called. */
 .topbar-left {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
 }
 
 .topbar-right {

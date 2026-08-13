@@ -212,9 +212,11 @@ async fn history_never_stores_a_credential_that_was_actually_sent() {
             body_type: BodyType::None,
             raw: None,
             form: None,
+            graphql_variables: None,
         },
         timeout_ms: Some(10_000),
         follow_redirects: Some(true),
+        digest: None,
     };
 
     let result = engine.execute_scrubbed(spec.clone(), &[SENTINEL.to_string()]).await;
@@ -288,9 +290,11 @@ async fn a_response_that_echoes_a_credential_is_scrubbed_before_it_is_returned()
             body_type: BodyType::None,
             raw: None,
             form: None,
+            graphql_variables: None,
         },
         timeout_ms: Some(10_000),
         follow_redirects: Some(true),
+        digest: None,
     };
 
     let result = engine

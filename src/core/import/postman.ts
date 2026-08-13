@@ -11,7 +11,7 @@
  */
 import { nanoid } from "nanoid";
 import type { AuthConfig, BodySpec, HttpMethod, KeyValue } from "../types";
-import { emptyAuth, HTTP_METHODS } from "../types";
+import { emptyAuth, emptyOAuth2, HTTP_METHODS } from "../types";
 import {
   emptyResult,
   ImportError,
@@ -207,13 +207,18 @@ function readBody(value: unknown, scope: string, warnings: ImportWarning[]): Bod
       warnings.push({ scope, message: "A binary file body was not imported." });
       return empty;
 
-    case "graphql":
-      warnings.push({ scope, message: "A GraphQL body was imported as raw JSON." });
-      return {
-        type: "json",
-        raw: JSON.stringify(value.graphql ?? {}, null, 2),
-        form: [],
-      };
+    case "graphql": {
+      const graphql = isObject(value.graphql) ? value.graphql : {};
+      const query = asString(graphql.query);
+      if (query === "") {
+        warnings.push({ scope, message: "A GraphQL body had no query and was not imported." });
+        return empty;
+      }
+      // Postman stores the variables as text, exactly as Volt does, so they
+      // travel across without being reformatted — and a document holding a
+      // `{{token}}` is not damaged by a round trip through JSON.parse.
+      return { type: "graphql", raw: query, form: [], graphqlVariables: asString(graphql.variables) };
+    }
 
     default:
       return empty;
@@ -295,6 +300,17 @@ export function readAuth(
     case "bearer":
       return { ...emptyAuth(), type: "bearer", token: authParam(value.bearer, "token") };
 
+    case "digest":
+      // Only the credentials carry across. Everything else in Postman's digest
+      // block — realm, nonce, algorithm — is the server's to state, and a
+      // stale copy of it would be worse than none.
+      return {
+        ...emptyAuth(),
+        type: "digest",
+        username: authParam(value.digest, "username"),
+        password: authParam(value.digest, "password"),
+      };
+
     case "apikey": {
       const location = authParam(value.apikey, "in");
       return {
@@ -307,15 +323,51 @@ export function readAuth(
     }
 
     case "oauth2": {
-      // An access token can be carried over; the grant flow cannot.
-      const token = authParam(value.oauth2, "accessToken");
-      warnings.push({
-        scope,
-        message: token
-          ? "OAuth 2.0 was imported as a bearer token; the grant configuration was not."
-          : "OAuth 2.0 configuration was not imported.",
-      });
-      return token ? { ...emptyAuth(), type: "bearer", token } : emptyAuth();
+      const postmanGrant = authParam(value.oauth2, "grant_type");
+      const tokenUrl = authParam(value.oauth2, "accessTokenUrl");
+
+      // Postman's grant names are its own; these two are the ones Volt can
+      // complete without a browser.
+      const grant =
+        postmanGrant === "password_credentials"
+          ? "password"
+          : postmanGrant === "client_credentials"
+            ? "client_credentials"
+            : null;
+
+      if (grant === null || tokenUrl === "") {
+        // A flow Volt cannot run yet, or one with nowhere to run it. The
+        // access token Postman had cached is still worth keeping — it is
+        // usually what makes the request work on the first try.
+        const token = authParam(value.oauth2, "accessToken");
+        warnings.push({
+          scope,
+          message: token
+            ? `OAuth 2.0 (${postmanGrant || "unknown grant"}) was imported as a bearer token; the grant itself was not.`
+            : `OAuth 2.0 (${postmanGrant || "unknown grant"}) was not imported.`,
+        });
+        return token ? { ...emptyAuth(), type: "bearer", token } : emptyAuth();
+      }
+
+      return {
+        ...emptyAuth(),
+        type: "oauth2",
+        username: authParam(value.oauth2, "username"),
+        password: authParam(value.oauth2, "password"),
+        oauth2: {
+          ...emptyOAuth2(),
+          grant,
+          tokenUrl,
+          authUrl: authParam(value.oauth2, "authUrl"),
+          clientId: authParam(value.oauth2, "clientId"),
+          clientSecret: authParam(value.oauth2, "clientSecret"),
+          scope: authParam(value.oauth2, "scope"),
+          audience: authParam(value.oauth2, "audience"),
+          // Postman spells the Basic form "header".
+          clientAuth: authParam(value.oauth2, "client_authentication") === "header" ? "basic" : "body",
+          redirectUri: authParam(value.oauth2, "redirect_uri"),
+        },
+      };
     }
 
     case "":
@@ -569,20 +621,21 @@ export const postmanCollectionImporter: Importer = {
       applyInheritedAuth(folders, requests, collectionAuth.auth);
     }
 
+    // Onto the collection, not into an environment. Postman applies these
+    // whatever environment is selected — including none — so putting them in
+    // an environment meant an imported collection resolved nothing until the
+    // user found and selected one they never asked for.
+    const variables = collectAllVariables(json);
+
     result.collections = [
       {
         name,
         description: readDescription(info.description),
         folders,
         requests,
+        variables: variables.length > 0 ? variables : undefined,
       },
     ];
-
-    // Variables from every level become an environment so `{{...}}` resolves.
-    const variables = collectAllVariables(json);
-    if (variables.length > 0) {
-      result.environments = [{ name: `${name} variables`, variables }];
-    }
 
     return result;
   },

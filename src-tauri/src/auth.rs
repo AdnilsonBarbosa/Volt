@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// Auth fields whose values are credentials and belong in the OS vault rather
 /// than in SQLite. Used when saving and when deleting a request.
-pub const SECRET_FIELDS: &[&str] = &["password", "token", "apiKeyValue"];
+pub const SECRET_FIELDS: &[&str] = &["password", "token", "apiKeyValue", "clientSecret"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -21,6 +21,13 @@ pub enum AuthType {
     Basic,
     Bearer,
     ApiKey,
+    /// Challenge-response. Produces no header here — the engine has to ask the
+    /// server for a nonce first. See [`crate::http::digest`].
+    Digest,
+    /// A token fetched from an authorization server. Resolved to a Bearer
+    /// header before the request is prepared. See [`crate::oauth`].
+    #[serde(rename = "oauth2")]
+    OAuth2,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -31,12 +38,13 @@ pub enum ApiKeyLocation {
     Query,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthConfig {
     #[serde(rename = "type", default)]
     pub auth_type: AuthType,
 
+    /// Also the resource owner's username for the OAuth 2.0 password grant.
     #[serde(default)]
     pub username: String,
     /// Empty in storage when the real value lives in the secret vault.
@@ -52,6 +60,32 @@ pub struct AuthConfig {
     pub api_key_value: String,
     #[serde(default)]
     pub api_key_location: ApiKeyLocation,
+
+    /// Everything the OAuth 2.0 flows need. Present on every config so the
+    /// form keeps what was typed when the type is switched away and back.
+    #[serde(default)]
+    pub oauth2: crate::oauth::OAuth2Config,
+}
+
+/// Written by hand rather than derived: this struct holds live credentials in
+/// four different fields, and a single `{:?}` in a log line would print them
+/// all. What a reader needs from a debug print is which scheme was in use, not
+/// the token.
+impl std::fmt::Debug for AuthConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let held = |value: &str| if value.is_empty() { "<empty>" } else { "<redacted>" };
+
+        f.debug_struct("AuthConfig")
+            .field("type", &self.auth_type)
+            .field("username", &self.username)
+            .field("password", &held(&self.password))
+            .field("token", &held(&self.token))
+            .field("api_key_name", &self.api_key_name)
+            .field("api_key_value", &held(&self.api_key_value))
+            .field("api_key_location", &self.api_key_location)
+            .field("oauth2", &self.oauth2)
+            .finish()
+    }
 }
 
 impl AuthConfig {
@@ -70,12 +104,22 @@ impl AuthConfig {
         };
 
         match self.auth_type {
-            AuthType::Basic if literal(&self.password) => {
+            AuthType::Basic | AuthType::Digest if literal(&self.password) => {
                 out.push(("password", self.password.clone()))
             }
             AuthType::Bearer if literal(&self.token) => out.push(("token", self.token.clone())),
             AuthType::ApiKey if literal(&self.api_key_value) => {
                 out.push(("apiKeyValue", self.api_key_value.clone()))
+            }
+            AuthType::OAuth2 => {
+                if literal(&self.oauth2.client_secret) {
+                    out.push(("clientSecret", self.oauth2.client_secret.clone()));
+                }
+                // The password grant sends the resource owner's password, in
+                // the same field Basic auth uses.
+                if self.oauth2.grant == crate::oauth::Grant::Password && literal(&self.password) {
+                    out.push(("password", self.password.clone()));
+                }
             }
             _ => {}
         }
@@ -90,6 +134,7 @@ impl AuthConfig {
                 "password" => copy.password = String::new(),
                 "token" => copy.token = String::new(),
                 "apiKeyValue" => copy.api_key_value = String::new(),
+                "clientSecret" => copy.oauth2.client_secret = String::new(),
                 _ => {}
             }
         }
@@ -101,8 +146,25 @@ impl AuthConfig {
             "password" => self.password = value,
             "token" => self.token = value,
             "apiKeyValue" => self.api_key_value = value,
+            "clientSecret" => self.oauth2.client_secret = value,
             _ => {}
         }
+    }
+}
+
+/// The config a send actually uses, following `Inherit` to its parent.
+///
+/// `inherited` is the collection's own authorization, or `None` when the
+/// request belongs to no collection. A parent that inherits in turn has nothing
+/// above it, so the chain stops rather than looping: at most one hop, which is
+/// the only shape the storage model can produce.
+pub fn effective(request: AuthConfig, inherited: Option<AuthConfig>) -> AuthConfig {
+    if request.auth_type != AuthType::Inherit {
+        return request;
+    }
+    match inherited {
+        Some(parent) if parent.auth_type != AuthType::Inherit => parent,
+        _ => AuthConfig::default(),
     }
 }
 
@@ -124,7 +186,29 @@ pub fn apply(config: &AuthConfig) -> AuthOutcome {
     match config.auth_type {
         // `Inherit` is resolved by the caller before reaching here; an
         // unresolved one contributes nothing.
-        AuthType::None | AuthType::Inherit => AuthOutcome::None,
+        //
+        // Digest contributes nothing *here* by design: its header depends on a
+        // nonce only the server can supply, so it is built in the engine after
+        // the first 401.
+        AuthType::None | AuthType::Inherit | AuthType::Digest => AuthOutcome::None,
+
+        // The token was fetched before the request was prepared, and put in
+        // `token`. An empty one means the fetch had not happened — send
+        // nothing rather than a header with no credential in it.
+        AuthType::OAuth2 => {
+            let token = config.token.trim();
+            if token.is_empty() {
+                return AuthOutcome::None;
+            }
+            let prefix = match config.oauth2.header_prefix.trim() {
+                "" => "Bearer",
+                other => other,
+            };
+            AuthOutcome::Header {
+                name: "Authorization".into(),
+                value: format!("{prefix} {token}"),
+            }
+        }
 
         AuthType::Basic => {
             if config.username.is_empty() && config.password.is_empty() {
@@ -302,6 +386,56 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(apply(&config), AuthOutcome::None);
+    }
+
+    fn bearer(token: &str) -> AuthConfig {
+        AuthConfig {
+            auth_type: AuthType::Bearer,
+            token: token.into(),
+            ..Default::default()
+        }
+    }
+
+    fn inherit() -> AuthConfig {
+        AuthConfig {
+            auth_type: AuthType::Inherit,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_request_with_its_own_auth_ignores_the_collection() {
+        let used = effective(bearer("mine"), Some(bearer("the-collections")));
+        assert_eq!(used.token, "mine");
+    }
+
+    #[test]
+    fn inheriting_takes_the_collections_auth() {
+        let used = effective(inherit(), Some(bearer("shared")));
+        assert_eq!(used.auth_type, AuthType::Bearer);
+        assert_eq!(used.token, "shared");
+    }
+
+    #[test]
+    fn inheriting_with_no_collection_sends_nothing() {
+        // An unsaved request has no parent. Sending the last collection's token
+        // instead would be worse than sending none.
+        assert_eq!(apply(&effective(inherit(), None)), AuthOutcome::None);
+    }
+
+    #[test]
+    fn a_collection_that_inherits_has_nothing_to_pass_down() {
+        assert_eq!(
+            apply(&effective(inherit(), Some(inherit()))),
+            AuthOutcome::None
+        );
+    }
+
+    #[test]
+    fn an_unresolved_inherit_adds_no_header() {
+        // `apply` is reached only after `effective`; if one ever slips through,
+        // it must contribute nothing rather than an empty Authorization.
+        assert_eq!(apply(&inherit()), AuthOutcome::None);
     }
 
     #[test]

@@ -50,13 +50,25 @@ export interface Capture {
   secret: boolean;
 }
 
+/**
+ * Where captured values are written.
+ *
+ * The empty string is the session-only scope: in memory, gone when Volt closes,
+ * never on disk. That stays the default because a captured value is usually a
+ * token. An environment id instead persists each capture into that environment,
+ * which is what a user asks for when they want `{{token}}` to survive a restart.
+ */
+export const SESSION_TARGET = "";
+
 export interface RequestTests {
   assertions: Assertion[];
   captures: Capture[];
+  /** An environment id, or [`SESSION_TARGET`]. Absent means session-only. */
+  captureTarget?: string;
 }
 
 export function emptyTests(): RequestTests {
-  return { assertions: [], captures: [] };
+  return { assertions: [], captures: [], captureTarget: SESSION_TARGET };
 }
 
 export function hasTests(tests: RequestTests | undefined): boolean {

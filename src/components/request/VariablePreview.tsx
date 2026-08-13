@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { previewVariables, isTauri, type VariablePreview as Preview } from "../../core/api";
 import { useLibraryStore } from "../../store/libraryStore";
+import { useActiveTab } from "../../store/appStore";
 import { runtimeVariables, useRuntimeStore } from "../../store/runtimeStore";
 
 /**
@@ -11,6 +12,10 @@ import { runtimeVariables, useRuntimeStore } from "../../store/runtimeStore";
  */
 export function VariablePreview({ text }: { text: string }) {
   const environmentId = useLibraryStore((s) => s.activeEnvironmentId);
+  // The preview resolves through the same layers a send does, so it cannot
+  // report a collection's own variable as missing.
+  const workspaceId = useLibraryStore((s) => s.activeWorkspaceId);
+  const collectionId = useActiveTab()?.saved?.collectionId ?? null;
   // Captured values participate, so a `{{token}}` pulled from a login does not
   // show up here as missing.
   const captured = useRuntimeStore((s) => s.variables);
@@ -27,7 +32,7 @@ export function VariablePreview({ text }: { text: string }) {
     // Debounced: this runs while the user types the URL.
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      previewVariables(text, environmentId, runtimeVariables())
+      previewVariables(text, environmentId, runtimeVariables(), collectionId, workspaceId)
         .then((result) => {
           if (!cancelled) setPreview(result);
         })
@@ -40,7 +45,7 @@ export function VariablePreview({ text }: { text: string }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [text, environmentId, hasPlaceholder, captured]);
+  }, [text, environmentId, collectionId, workspaceId, hasPlaceholder, captured]);
 
   if (!preview || !hasPlaceholder) return null;
 

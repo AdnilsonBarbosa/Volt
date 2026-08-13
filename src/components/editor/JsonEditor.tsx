@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import { json, jsonParseLinter } from "@codemirror/lang-json";
+import { json } from "@codemirror/lang-json";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
-import { syntaxHighlighting, defaultHighlightStyle, indentUnit } from "@codemirror/language";
-import { linter, lintGutter } from "@codemirror/lint";
+import { indentUnit } from "@codemirror/language";
+import { jsonHighlighter } from "./jsonDecorations";
+import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
+import { checkJsonWithVariables } from "../../core/variables/jsonWithVariables";
 import {
   setVariableStatus,
   variableClickHandler,
@@ -63,7 +65,32 @@ const jsonTheme = EditorView.theme(
   { dark: true },
 );
 
-const jsonHighlight = syntaxHighlighting(defaultHighlightStyle, { fallback: true });
+// Colouring comes from `jsonDecorations`, not from the parse tree: a body with
+// `{{variables}}` in it does not parse, and everything after the first one
+// would lose its colour while the variable itself turned red.
+
+/**
+ * JSON linting that understands `{{variables}}`.
+ *
+ * A body is written before its variables are resolved, so `"id": {{id}}` is
+ * both routine and not valid JSON. The stock linter stops at the first brace
+ * of the placeholder and reports a missing `}` — an error about a character
+ * the author typed on purpose. This one validates the body as it will be once
+ * resolved, and still reports everything genuinely wrong with it.
+ */
+const variableAwareLinter = (view: EditorView): Diagnostic[] => {
+  const problem = checkJsonWithVariables(view.state.doc.toString());
+  if (!problem) return [];
+
+  const length = view.state.doc.length;
+  // V8 omits the offset for short documents; the end of the text is the least
+  // misleading place to point when it does.
+  const from = Math.max(0, Math.min(problem.position < 0 ? length - 1 : problem.position, length - 1));
+
+  return [
+    { from, to: Math.min(from + 1, length), severity: "error", message: problem.message },
+  ];
+};
 
 interface JsonEditorProps {
   value: string;
@@ -95,11 +122,13 @@ export function JsonEditor({ value, onChange, readOnly, onValidation }: JsonEdit
       extensions: [
         lineNumbers(),
         highlightActiveLine(),
+        // Kept for indentation, bracket matching and folding, all of which
+        // cope with a tree full of errors. Only the colouring is taken away.
         json(),
         jsonTheme,
-        jsonHighlight,
+        jsonHighlighter,
         lintGutter(),
-        linter(jsonParseLinter(), { delay: 300 }),
+        linter(variableAwareLinter, { delay: 300 }),
         indentUnit.of("  "),
         EditorView.lineWrapping,
         EditorState.readOnly.of(!!readOnly),
@@ -111,13 +140,9 @@ export function JsonEditor({ value, onChange, readOnly, onValidation }: JsonEdit
         keymap.of([indentWithTab, ...defaultKeymap]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
-            onChangeRef.current(update.state.doc.toString());
-            try {
-              JSON.parse(update.state.doc.toString());
-              onValidationRef.current?.(true);
-            } catch {
-              onValidationRef.current?.(false);
-            }
+            const text = update.state.doc.toString();
+            onChangeRef.current(text);
+            onValidationRef.current?.(checkJsonWithVariables(text) === null);
           }
         }),
       ],
@@ -126,6 +151,10 @@ export function JsonEditor({ value, onChange, readOnly, onValidation }: JsonEdit
     const view = new EditorView({ state, parent: containerRef.current });
     view.dispatch({ effects: setVariableStatus.of({ known }) });
     viewRef.current = view;
+
+    // Report on what is already there. Without this a tab opened on a broken
+    // body shows no warning until the first keystroke.
+    onValidationRef.current?.(checkJsonWithVariables(value) === null);
 
     return () => {
       view.destroy();

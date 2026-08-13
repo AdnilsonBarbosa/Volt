@@ -42,10 +42,15 @@ pub struct StoredKeyValue {
 pub struct StoredBody {
     #[serde(rename = "type")]
     pub body_type: String,
+    /// The JSON or text body, and — for a GraphQL body — the query document.
     #[serde(default)]
     pub raw: String,
     #[serde(default)]
     pub form: Vec<StoredKeyValue>,
+    /// The GraphQL variables document. Empty for every other body type, and
+    /// for anything stored before GraphQL existed.
+    #[serde(default)]
+    pub graphql_variables: String,
 }
 
 impl Default for StoredBody {
@@ -54,6 +59,7 @@ impl Default for StoredBody {
             body_type: "none".into(),
             raw: String::new(),
             form: Vec::new(),
+            graphql_variables: String::new(),
         }
     }
 }
@@ -94,6 +100,20 @@ pub struct Collection {
     pub sort_order: i64,
     pub created_at: i64,
     pub updated_at: i64,
+    /// The environment this collection works against, selected automatically
+    /// when one of its requests is opened. `None` means it follows whatever is
+    /// already active.
+    #[serde(default)]
+    pub environment_id: Option<String>,
+    /// Authorization every request in the collection can inherit, so one token
+    /// is entered once instead of on each request. Literal credentials are
+    /// blank here — the real values live in the OS vault.
+    #[serde(default)]
+    pub auth: crate::auth::AuthConfig,
+    /// Where this collection is written out as a folder of files, and the
+    /// directory git operates on. Empty when it is not linked to one.
+    #[serde(default)]
+    pub folder_path: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -191,6 +211,15 @@ pub struct StoredTests {
     pub assertions: Vec<StoredAssertion>,
     #[serde(default)]
     pub captures: Vec<StoredCapture>,
+    /// Where the captured values are written: an environment id, or empty for
+    /// session-only.
+    ///
+    /// It has to be stored with the rules. Without it the choice survived only
+    /// until the request was reopened, and a capture the user had pointed at an
+    /// environment quietly went back to memory-only — the value never reached
+    /// the variable, and nothing said so.
+    #[serde(default)]
+    pub capture_target: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

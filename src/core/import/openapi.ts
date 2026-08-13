@@ -343,6 +343,9 @@ function readSecurity(
     if (httpScheme === "basic") {
       return { ...emptyAuth(), type: "basic", username: "{{username}}", password: "{{password}}" };
     }
+    if (httpScheme === "digest") {
+      return { ...emptyAuth(), type: "digest", username: "{{username}}", password: "{{password}}" };
+    }
     warnings.push({ scope, message: `HTTP auth scheme "${httpScheme}" was not imported.` });
     return emptyAuth();
   }
@@ -507,17 +510,17 @@ function parseSpec(root: Record<string, unknown>, isSwagger: boolean): ImportRes
       description: asString(info.description),
       folders: [...byTag.values()],
       requests: untagged,
+      // The server URL is a property of this API, not a choice between
+      // environments — so it goes on the collection and the requests send
+      // without anything having to be selected first.
+      variables:
+        baseUrl !== ""
+          ? [{ name: "baseUrl", value: baseUrl, enabled: true, secret: false }]
+          : undefined,
     },
   ];
 
-  if (baseUrl !== "") {
-    result.environments = [
-      {
-        name: `${title} environment`,
-        variables: [{ name: "baseUrl", value: baseUrl, enabled: true, secret: false }],
-      },
-    ];
-  } else {
+  if (baseUrl === "") {
     warnings.push({
       scope: "Document",
       message: "No server URL was declared, so the requests use relative paths.",

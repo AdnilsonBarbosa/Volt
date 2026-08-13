@@ -110,6 +110,11 @@ pub fn prepare(
     if let Some(form) = &spec.body.form {
         prepared.body.form = Some(resolver.rows(form));
     }
+    // The GraphQL variables are a second body document, so `{{userId}}` has to
+    // work there exactly as it does in a JSON body.
+    if let Some(variables) = &spec.body.graphql_variables {
+        prepared.body.graphql_variables = Some(resolver.text(variables));
+    }
 
     // Authorization values are resolved too, so `Bearer {{token}}` works.
     let resolved_auth = AuthConfig {
@@ -120,6 +125,10 @@ pub fn prepare(
         api_key_name: resolver.text(&auth_config.api_key_name),
         api_key_value: resolver.text(&auth_config.api_key_value),
         api_key_location: auth_config.api_key_location,
+        // Already resolved, and already used: the token exchange happens
+        // before a request is prepared. Only the header prefix is read from
+        // here now.
+        oauth2: auth_config.oauth2.clone(),
     };
 
     if !resolver.unresolved.is_empty() {
@@ -127,6 +136,17 @@ pub fn prepare(
             names: resolver.unresolved,
         });
     }
+
+    // Digest is the one scheme that cannot produce a header from the request
+    // alone, so the credentials travel to the engine instead. They go no
+    // further: `RequestSpec::digest` is skipped by serde in both directions.
+    prepared.digest = match resolved_auth.auth_type {
+        auth::AuthType::Digest => Some(crate::http::types::DigestCredentials {
+            username: resolved_auth.username.clone(),
+            password: resolved_auth.password.clone(),
+        }),
+        _ => None,
+    };
 
     match auth::apply(&resolved_auth) {
         AuthOutcome::None => {}
@@ -195,9 +215,11 @@ mod tests {
                 body_type: BodyType::None,
                 raw: None,
                 form: None,
+                graphql_variables: None,
             },
             timeout_ms: Some(30_000),
             follow_redirects: Some(true),
+            digest: None,
         }
     }
 
@@ -251,6 +273,7 @@ mod tests {
             body_type: BodyType::Json,
             raw: Some(r#"{"id":"{{userId}}"}"#.into()),
             form: None,
+            graphql_variables: None,
         };
 
         let vars = env(&[
@@ -272,10 +295,52 @@ mod tests {
             body_type: BodyType::UrlEncoded,
             raw: None,
             form: Some(vec![kv("user", "{{userId}}", true)]),
+            graphql_variables: None,
         };
 
         let prepared = prepare(&request, &AuthConfig::default(), &env(&[("userId", "42")])).unwrap();
         assert_eq!(prepared.spec.body.form.unwrap()[0].value, "42");
+    }
+
+    #[test]
+    fn resolves_variables_in_both_halves_of_a_graphql_body() {
+        let mut request = spec("https://api.dev/graphql");
+        request.body = BodySpec {
+            body_type: BodyType::GraphQl,
+            raw: Some("query { user(id: \"{{userId}}\") { name } }".into()),
+            form: None,
+            graphql_variables: Some(r#"{"page": {{page}}}"#.into()),
+        };
+
+        let prepared = prepare(
+            &request,
+            &AuthConfig::default(),
+            &env(&[("userId", "42"), ("page", "2")]),
+        )
+        .unwrap();
+
+        assert_eq!(
+            prepared.spec.body.raw.as_deref(),
+            Some("query { user(id: \"42\") { name } }")
+        );
+        assert_eq!(
+            prepared.spec.body.graphql_variables.as_deref(),
+            Some(r#"{"page": 2}"#)
+        );
+    }
+
+    #[test]
+    fn a_missing_variable_in_the_graphql_variables_blocks_the_request() {
+        let mut request = spec("https://api.dev/graphql");
+        request.body = BodySpec {
+            body_type: BodyType::GraphQl,
+            raw: Some("query { me { id } }".into()),
+            form: None,
+            graphql_variables: Some(r#"{"id": "{{missing}}"}"#.into()),
+        };
+
+        let error = prepare(&request, &AuthConfig::default(), &VariableSet::new()).unwrap_err();
+        assert_eq!(error.names, vec!["missing"]);
     }
 
     #[test]

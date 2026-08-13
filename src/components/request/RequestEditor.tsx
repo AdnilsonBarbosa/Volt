@@ -6,12 +6,15 @@ import { KeyValueTable } from "./KeyValueTable";
 import { BodyTab } from "./BodyTab";
 import { AuthTab } from "./AuthTab";
 import { TestsTab } from "./TestsTab";
+import { ExtractTab } from "./ExtractTab";
 import { VariablePreview } from "./VariablePreview";
 import { CodePanel } from "./CodePanel";
 import { useAppStore, useActiveTab } from "../../store/appStore";
+import { useLibraryStore } from "../../store/libraryStore";
 import { useRequestRunner } from "../../hooks/useRequestRunner";
 import { SEND_EVENT } from "../../core/events";
-import { emptyTests, hasTests } from "../../core/tests/types";
+import { emptyTests } from "../../core/tests/types";
+import { emptyAuth } from "../../core/types";
 
 const HEADER_AUTOCOMPLETE = [
   "Content-Type",
@@ -28,11 +31,19 @@ const HEADER_AUTOCOMPLETE = [
   "X-Requested-With",
 ];
 
+/**
+ * The two halves of a request, separated by a rule.
+ *
+ * The first four describe what goes out; the last two act on what comes back.
+ * Six tabs in an undivided row gave no hint that `Extract` and `Tests` are
+ * about the response at all.
+ */
 const CONFIG_TABS = [
   { id: "params", label: "Params" },
   { id: "authorization", label: "Authorization" },
   { id: "headers", label: "Headers" },
   { id: "body", label: "Body" },
+  { id: "extract", label: "Extract", startsGroup: true },
   { id: "tests", label: "Tests" },
 ];
 
@@ -42,6 +53,7 @@ export function RequestEditor() {
   const updateParams = useAppStore((s) => s.updateParams);
   const updateTabField = useAppStore((s) => s.updateTabField);
   const { send, cancel } = useRequestRunner();
+  const collections = useLibraryStore((s) => s.tree.collections);
   const [codeOpen, setCodeOpen] = useState(false);
 
   const tabId = activeTab?.id;
@@ -67,6 +79,17 @@ export function RequestEditor() {
     void send(tabId, request);
   };
 
+  // Where an inherited authorization comes from. An unsaved tab has no
+  // collection, and the Authorization tab says so rather than staying blank.
+  const parentCollection = collections.find((c) => c.id === activeTab.saved?.collectionId);
+  const authParent = parentCollection
+    ? {
+        id: parentCollection.id,
+        name: parentCollection.name,
+        auth: parentCollection.auth ?? emptyAuth(),
+      }
+    : null;
+
   const paramCount = request.params.filter((p) => p.enabled && p.key.trim() !== "").length;
   const headerCount = request.headers.filter((h) => h.enabled && h.key.trim() !== "").length;
 
@@ -74,11 +97,15 @@ export function RequestEditor() {
     if (t.id === "params" && paramCount > 0) return { ...t, badge: String(paramCount) };
     if (t.id === "headers" && headerCount > 0) return { ...t, badge: String(headerCount) };
     if (t.id === "body" && request.body.type !== "none") return { ...t, dot: true };
-    if (t.id === "authorization" && request.auth.type !== "none") return { ...t, dot: true };
-    if (t.id === "tests" && hasTests(request.tests)) {
-      const count =
-        (request.tests?.assertions.length ?? 0) + (request.tests?.captures.length ?? 0);
-      return { ...t, badge: String(count) };
+    // Inherit is the default, so it is not something the tab should flag.
+    if (t.id === "authorization" && request.auth.type !== "none" && request.auth.type !== "inherit") {
+      return { ...t, dot: true };
+    }
+    if (t.id === "tests" && (request.tests?.assertions.length ?? 0) > 0) {
+      return { ...t, badge: String(request.tests?.assertions.length ?? 0) };
+    }
+    if (t.id === "extract" && (request.tests?.captures.length ?? 0) > 0) {
+      return { ...t, badge: String(request.tests?.captures.length ?? 0) };
     }
     return t;
   });
@@ -135,6 +162,8 @@ export function RequestEditor() {
           <AuthTab
             auth={request.auth}
             onChange={(auth) => updateRequest(tabId, (req) => ({ ...req, auth }))}
+            allowInherit
+            parent={authParent}
           />
         )}
 
@@ -142,6 +171,13 @@ export function RequestEditor() {
           <BodyTab
             body={request.body}
             onChange={(body) => updateRequest(tabId, (req) => ({ ...req, body }))}
+          />
+        )}
+
+        {activeConfigTab === "extract" && (
+          <ExtractTab
+            tests={request.tests ?? emptyTests()}
+            onChange={(tests) => updateRequest(tabId, (req) => ({ ...req, tests }))}
           />
         )}
 
@@ -153,7 +189,13 @@ export function RequestEditor() {
         )}
       </div>
 
-        {codeOpen && <CodePanel request={request} onClose={() => setCodeOpen(false)} />}
+        {codeOpen && (
+          <CodePanel
+            request={request}
+            inherited={authParent?.auth ?? null}
+            onClose={() => setCodeOpen(false)}
+          />
+        )}
       </div>
     </div>
   );

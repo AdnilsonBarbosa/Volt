@@ -10,6 +10,7 @@ import { useLibraryStore } from "./store/libraryStore";
 import { useDialogStore } from "./store/dialogStore";
 import { useRunnerStore } from "./store/runnerStore";
 import { DEFAULT_SETTINGS, useSettingsStore } from "./store/settingsStore";
+import { parseDataFile } from "./core/runner/data";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -367,5 +368,180 @@ describe("empty targets", () => {
 
     expect(useRunnerStore.getState().open).toBe(false);
     expect(await screen.findByText(/nothing to run/i)).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Iterations, data and reports
+// ---------------------------------------------------------------------------
+
+/** The values each execution actually received, keyed by variable name. */
+function sentVariables(): Record<string, string>[] {
+  return invoke.mock.calls
+    .filter(([cmd]) => cmd === "execute_request")
+    .map(([, args]) => {
+      const runtime = (args as { runtime?: { name: string; value: string }[] }).runtime ?? [];
+      return Object.fromEntries(runtime.map((v) => [v.name, v.value]));
+    });
+}
+
+describe("a run driven by options", () => {
+  it("repeats the whole list once per iteration", async () => {
+    const user = await boot();
+    useRunnerStore.getState().setOptions({ iterations: 3 });
+    await runCollection(user);
+
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    expect(executionOrder).toEqual([
+      "root", "list", "create",
+      "root", "list", "create",
+      "root", "list", "create",
+    ]);
+    expect(useRunnerStore.getState().summary?.total).toBe(9);
+  });
+
+  it("numbers each pass so a result can be told from its repeat", async () => {
+    const user = await boot();
+    useRunnerStore.getState().setOptions({ iterations: 2 });
+    await runCollection(user);
+
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    const iterations = useRunnerStore.getState().records.map((r) => r.item.iteration);
+    expect(iterations).toEqual([1, 1, 1, 2, 2, 2]);
+  });
+
+  it("stops at the first failure when asked to", async () => {
+    statuses = { list: 500 };
+    const user = await boot();
+    useRunnerStore.getState().setOptions({ stopOnFailure: true });
+    await runCollection(user);
+
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    // The third request is never sent, and is reported as skipped rather than
+    // quietly missing from the results.
+    expect(executionOrder).toEqual(["root", "list"]);
+    expect(useRunnerStore.getState().summary?.skipped).toBe(1);
+  });
+
+  it("waits between requests when a delay is set", async () => {
+    const user = await boot();
+    useRunnerStore.getState().setOptions({ delayMs: 60 });
+
+    const started = Date.now();
+    await runCollection(user);
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    // Three requests, two gaps. A lower bound only — the upper one depends on
+    // how busy the machine is, and asserting it would be a flaky test.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(120);
+    expect(executionOrder).toEqual(["root", "list", "create"]);
+  });
+
+  it("carries on past a failure by default", async () => {
+    statuses = { list: 500 };
+    const user = await boot();
+    await runCollection(user);
+
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+    expect(executionOrder).toEqual(["root", "list", "create"]);
+  });
+});
+
+describe("a run driven by a data file", () => {
+  const csv = "email,plan\nana@x.dev,pro\nbea@x.dev,free\n";
+
+  it("runs once per row and binds the columns as variables", async () => {
+    const user = await boot();
+    useRunnerStore.getState().setData(parseDataFile(csv, "users.csv"));
+    await runCollection(user);
+
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    expect(executionOrder).toEqual(["root", "list", "create", "root", "list", "create"]);
+
+    const sent = sentVariables();
+    expect(sent[0]).toMatchObject({ email: "ana@x.dev", plan: "pro" });
+    expect(sent[3]).toMatchObject({ email: "bea@x.dev", plan: "free" });
+  });
+
+  it("lets the row count decide, ignoring the iteration field", async () => {
+    const user = await boot();
+    useRunnerStore.getState().setOptions({ iterations: 7 });
+    useRunnerStore.getState().setData(parseDataFile(csv, "users.csv"));
+    await runCollection(user);
+
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+    expect(useRunnerStore.getState().summary?.total).toBe(6);
+  });
+});
+
+describe("the report", () => {
+  it("is nothing until a run has finished", async () => {
+    await boot();
+    expect(useRunnerStore.getState().report("json")).toBeNull();
+  });
+
+  it("records every result as JSON", async () => {
+    statuses = { list: 404 };
+    const user = await boot();
+    await runCollection(user);
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    const file = useRunnerStore.getState().report("json")!;
+    expect(file.name).toMatch(/^test-api-.*\.json$/);
+
+    const parsed = JSON.parse(file.contents);
+    expect(parsed.title).toBe("Test API");
+    expect(parsed.summary.total).toBe(3);
+    expect(parsed.records).toHaveLength(3);
+    expect(parsed.records[1]).toMatchObject({ name: "List users", status: 404, outcome: "failed" });
+  });
+
+  it("writes a standalone HTML page", async () => {
+    const user = await boot();
+    await runCollection(user);
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    const file = useRunnerStore.getState().report("html")!;
+    expect(file.name).toMatch(/\.html$/);
+    expect(file.contents).toContain("<!doctype html>");
+    expect(file.contents).toContain("List users");
+    // Nothing is fetched when the page opens: a report that reaches the
+    // network renders differently elsewhere, and tells whoever hosts the
+    // resource when it was read. Request URLs appear as text in the table,
+    // which is the point of the report — what must not appear is anything the
+    // browser would go and load.
+    expect(file.contents).not.toMatch(/<script|<link|<iframe|<img/i);
+    expect(file.contents).not.toMatch(/\ssrc=|\shref=|@import|url\(/i);
+  });
+
+  it("names the data file it was driven by", async () => {
+    const user = await boot();
+    useRunnerStore.getState().setData(parseDataFile("id\n1\n2\n", "ids.csv"));
+    await runCollection(user);
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    const parsed = JSON.parse(useRunnerStore.getState().report("json")!.contents);
+    expect(parsed.dataFile).toBe("ids.csv");
+    expect(parsed.iterations).toBe(2);
+  });
+
+  it("carries no headers, body or credentials", async () => {
+    const user = await boot();
+    await runCollection(user);
+    await waitFor(() => expect(useRunnerStore.getState().phase).toBe("finished"));
+
+    const parsed = JSON.parse(useRunnerStore.getState().report("json")!.contents);
+    const record = parsed.records[0];
+
+    expect(record).not.toHaveProperty("headers");
+    expect(record).not.toHaveProperty("body");
+    expect(record).not.toHaveProperty("auth");
+    expect(Object.keys(record).sort()).toEqual(
+      ["assertions", "durationMs", "error", "iteration", "method", "name", "outcome", "path", "status", "url"],
+    );
   });
 });

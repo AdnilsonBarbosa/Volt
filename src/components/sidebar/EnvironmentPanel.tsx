@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Globe, Plus, Check, Pencil, Trash2 } from "lucide-react";
 import { EmptyState } from "../ui/EmptyState";
 import { Button } from "../ui/Button";
@@ -19,15 +19,29 @@ export function EnvironmentPanel() {
   const environments = useLibraryStore((s) => s.environments);
   const activeId = useLibraryStore((s) => s.activeEnvironmentId);
   const editingId = useLibraryStore((s) => s.editingEnvironmentId);
-  const selectEnvironment = useLibraryStore((s) => s.selectEnvironment);
+  const chooseEnvironment = useLibraryStore((s) => s.chooseEnvironment);
   const openEditor = useLibraryStore((s) => s.openEnvironmentEditor);
   const closeEditor = useLibraryStore((s) => s.closeEnvironmentEditor);
   const renameEnvironment = useLibraryStore((s) => s.renameEnvironment);
   const deleteEnvironment = useLibraryStore((s) => s.deleteEnvironment);
   const duplicateEnvironment = useLibraryStore((s) => s.duplicateEnvironment);
   const createEnvironment = useLibraryStore((s) => s.createEnvironment);
+  const globals = useLibraryStore((s) => s.globals);
+  const loadLayers = useLibraryStore((s) => s.loadVariableLayers);
 
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+
+  // The globals row exists whether or not anything has read it yet.
+  useEffect(() => {
+    if (globals === null) void loadLayers();
+  }, [globals, loadLayers]);
+
+  /** Opens the globals in the same editor an environment uses. */
+  const openGlobals = async () => {
+    if (!globals) await loadLayers();
+    const id = useLibraryStore.getState().globals?.id;
+    if (id) openEditor(id);
+  };
 
   const addEnvironment = async () => {
     const name = await promptForName({
@@ -98,6 +112,21 @@ export function EnvironmentPanel() {
   return (
     <div className="envpanel">
       <div className="env-list" role="region" aria-label="Environments">
+        {/* Above the list and outside it, because globals are not something
+            you select — they are always on, under whichever environment is.
+            Putting them in the list would invite clicking them to activate. */}
+        <button
+          className={`env-globals ${editingId === globals?.id ? "env-globals-open" : ""}`}
+          onClick={() => void openGlobals()}
+          title="Variables available everywhere, whatever environment is selected"
+        >
+          <Globe size={12} />
+          <span className="env-globals-name">Globals</span>
+          <span className="env-globals-count">
+            {globals ? globals.variables.filter((v) => v.enabled).length : ""}
+          </span>
+        </button>
+
         {environments.map((environment) => {
           const isActive = environment.id === activeId;
           return (
@@ -107,7 +136,7 @@ export function EnvironmentPanel() {
             <div
               key={environment.id}
               className={`env-item ${environment.id === editingId ? "env-item-editing" : ""}`}
-              onClick={() => selectEnvironment(isActive ? null : environment.id)}
+              onClick={() => void chooseEnvironment(isActive ? null : environment.id)}
               onDoubleClick={() => openEditor(environment.id)}
               onContextMenu={(e) => {
                 e.preventDefault();

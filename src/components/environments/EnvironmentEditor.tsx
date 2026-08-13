@@ -31,15 +31,29 @@ function blankRow(): DraftRow {
   };
 }
 
-export function EnvironmentEditor({ environmentId }: { environmentId: string }) {
+export function EnvironmentEditor({
+  environmentId,
+  embedded = false,
+}: {
+  environmentId: string;
+  /** Drops the title bar, for showing inside another screen. */
+  embedded?: boolean;
+}) {
   const environments = useLibraryStore((s) => s.environments);
+  const globals = useLibraryStore((s) => s.globals);
+  const collectionLayers = useLibraryStore((s) => s.collectionVariables);
   const saveVariables = useLibraryStore((s) => s.saveEnvironmentVariables);
   const closeEditor = useLibraryStore((s) => s.closeEnvironmentEditor);
 
-  const environment = useMemo(
-    () => environments.find((e) => e.id === environmentId) ?? null,
-    [environments, environmentId],
-  );
+  // Layers are edited with the same table an environment is. They are kept out
+  // of the environments list — nobody should be able to *select* the globals —
+  // so they are looked up separately here.
+  const environment = useMemo(() => {
+    const found = environments.find((e) => e.id === environmentId);
+    if (found) return found;
+    if (globals?.id === environmentId) return globals;
+    return Object.values(collectionLayers).find((layer) => layer.id === environmentId) ?? null;
+  }, [environments, environmentId, globals, collectionLayers]);
 
   const [rows, setRows] = useState<DraftRow[]>([]);
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
@@ -93,25 +107,34 @@ export function EnvironmentEditor({ environmentId }: { environmentId: string }) 
   return (
     <div className="enveditor">
       {/* A div, not a header: the top bar is already the page banner, and a
-          second one makes the landmark ambiguous. */}
-      <div className="enveditor-head">
-        <div className="enveditor-title">
-          <span className="meta-label">Environment</span>
-          <h2 className="enveditor-name">{environment.name}</h2>
-        </div>
+          second one makes the landmark ambiguous. Dropped when embedded —
+          the screen around it has already said what this is. */}
+      <div className={`enveditor-head ${embedded ? "enveditor-head-embedded" : ""}`}>
+        {!embedded && (
+          <div className="enveditor-title">
+            <span className="meta-label">
+              {environments.some((e) => e.id === environmentId) ? "Environment" : "Always on"}
+            </span>
+            <h2 className="enveditor-name">{environment.name}</h2>
+          </div>
+        )}
 
+        {/* Save stays whatever the surroundings: it is the only way out of an
+            edit, and hiding the whole bar once took it with it. */}
         <div className="enveditor-actions">
           <Button size="sm" variant="primary" disabled={!dirty || busy} onClick={() => void save()}>
             Save
           </Button>
-          <button
-            className="enveditor-close"
-            onClick={closeEditor}
-            title="Close"
-            aria-label="Close environment editor"
-          >
-            <X size={14} />
-          </button>
+          {!embedded && (
+            <button
+              className="enveditor-close"
+              onClick={closeEditor}
+              title="Close"
+              aria-label="Close environment editor"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
 

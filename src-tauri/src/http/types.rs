@@ -25,12 +25,16 @@ pub(crate) fn enabled_by_default() -> bool {
 }
 
 /// Wire format matches the TypeScript `BodyType` union exactly:
-/// "none" | "json" | "text" | "form" | "urlencoded".
+/// "none" | "json" | "graphql" | "text" | "form" | "urlencoded".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BodyType {
     None,
     Json,
+    /// A query plus a variables document, serialised into one JSON payload at
+    /// send time. See [`crate::http::graphql`].
+    #[serde(rename = "graphql")]
+    GraphQl,
     Text,
     Form,
     UrlEncoded,
@@ -42,10 +46,40 @@ pub struct BodySpec {
     /// Named `type` on the wire to match the TypeScript `BodySpec`.
     #[serde(rename = "type")]
     pub body_type: BodyType,
+    /// The JSON or text body, and — for GraphQL — the query document.
     #[serde(default)]
     pub raw: Option<String>,
     #[serde(default)]
     pub form: Option<Vec<KeyValue>>,
+    /// The GraphQL variables document, as JSON text.
+    ///
+    /// Kept beside `raw` rather than inside it so the query and the variables
+    /// are edited, resolved and stored as the two separate documents they are.
+    #[serde(default)]
+    pub graphql_variables: Option<String>,
+}
+
+/// Credentials for a scheme that has to ask the server first.
+///
+/// Digest cannot be computed from the request alone, so — unlike every other
+/// scheme — the engine needs the credentials themselves rather than a finished
+/// header. They are carried here and nowhere else.
+#[derive(Clone)]
+pub struct DigestCredentials {
+    pub username: String,
+    pub password: String,
+}
+
+/// `Debug` is written by hand rather than derived because `RequestSpec` derives
+/// it, and a single `{:?}` on a spec would otherwise put a live password into
+/// whatever was being logged.
+impl std::fmt::Debug for DigestCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DigestCredentials")
+            .field("username", &self.username)
+            .field("password", &"<redacted>")
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +97,13 @@ pub struct RequestSpec {
     pub timeout_ms: Option<u64>,
     #[serde(default)]
     pub follow_redirects: Option<bool>,
+    /// Set by `prepare` when the Authorization tab selects Digest.
+    ///
+    /// `skip` is the point: this field holds a live password, and the webview
+    /// must be unable either to set it or to read it back. It exists only
+    /// between `prepare` and the engine, both inside Rust.
+    #[serde(skip)]
+    pub digest: Option<DigestCredentials>,
 }
 
 #[derive(Debug, Clone, Serialize)]

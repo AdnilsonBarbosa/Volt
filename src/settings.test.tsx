@@ -235,8 +235,9 @@ describe("network defaults", () => {
     const dialog = await openSettings(user);
 
     await user.click(within(dialog).getByRole("button", { name: "Network" }));
-    const checkbox = within(dialog).getByRole("checkbox");
-    await user.click(checkbox);
+    // Named rather than positional: the Network section has several
+    // checkboxes now, and an index would silently start toggling the wrong one.
+    await user.click(within(dialog).getByRole("checkbox", { name: "Follow redirects" }));
 
     expect(useSettingsStore.getState().followRedirects).toBe(false);
     useAppStore.getState().newTab();

@@ -9,8 +9,8 @@
  * warning rather than the whole restore.
  */
 import { nanoid } from "nanoid";
-import type { AuthConfig, BodySpec, HttpMethod, KeyValue } from "../types";
-import { emptyAuth, HTTP_METHODS } from "../types";
+import type { AuthConfig, BodySpec, HttpMethod, KeyValue, OAuth2Config } from "../types";
+import { emptyAuth, emptyOAuth2, HTTP_METHODS } from "../types";
 import { emptyTests, type Assertion, type Capture, type RequestTests } from "../tests/types";
 import {
   emptyResult,
@@ -51,7 +51,7 @@ function readRows(value: unknown): KeyValue[] {
     .filter((row) => row.key !== "");
 }
 
-const BODY_TYPES = ["none", "json", "text", "form", "urlencoded"] as const;
+const BODY_TYPES = ["none", "json", "graphql", "text", "form", "urlencoded"] as const;
 
 function readBody(value: unknown): BodySpec {
   const empty: BodySpec = { type: "none", raw: "", form: [] };
@@ -60,12 +60,46 @@ function readBody(value: unknown): BodySpec {
   const type = asString(value.type);
   if (!(BODY_TYPES as readonly string[]).includes(type)) return empty;
 
-  // Both halves are kept regardless of the type, exactly as the editor holds
+  // Every half is kept regardless of the type, exactly as the editor holds
   // them, so switching a body back to JSON does not lose what was typed.
   return {
     type: type as BodySpec["type"],
     raw: asString(value.raw),
     form: readRows(value.form),
+    graphqlVariables: asString(value.graphqlVariables),
+  };
+}
+
+const GRANTS = ["client_credentials", "password", "authorization_code"] as const;
+
+/**
+ * The OAuth 2.0 settings, field by field.
+ *
+ * Unknown grants fall back to client credentials rather than being carried
+ * through as text: an unrecognised grant would reach Rust and be refused there,
+ * with nothing to say which file it came from.
+ */
+function readOAuth2(value: unknown): OAuth2Config {
+  const empty = emptyOAuth2();
+  if (!isObject(value)) return empty;
+
+  const grant = asString(value.grant);
+  const clientAuth = asString(value.clientAuth);
+
+  return {
+    grant: (GRANTS as readonly string[]).includes(grant)
+      ? (grant as OAuth2Config["grant"])
+      : empty.grant,
+    tokenUrl: asString(value.tokenUrl),
+    authUrl: asString(value.authUrl),
+    clientId: asString(value.clientId),
+    clientSecret: asString(value.clientSecret),
+    scope: asString(value.scope),
+    audience: asString(value.audience),
+    clientAuth: clientAuth === "basic" ? "basic" : "body",
+    redirectUri: asString(value.redirectUri),
+    pkce: asBool(value.pkce, true),
+    headerPrefix: asString(value.headerPrefix),
   };
 }
 
@@ -73,18 +107,29 @@ function readAuth(value: unknown): AuthConfig {
   if (!isObject(value)) return emptyAuth();
   const base = emptyAuth();
 
-  switch (asString(value.type)) {
+  const type = asString(value.type);
+
+  switch (type) {
     case "inherit":
       return { ...base, type: "inherit" };
     case "basic":
+    case "digest":
       return {
         ...base,
-        type: "basic",
+        type,
         username: asString(value.username),
         password: asString(value.password),
       };
     case "bearer":
       return { ...base, type: "bearer", token: asString(value.token) };
+    case "oauth2":
+      return {
+        ...base,
+        type: "oauth2",
+        username: asString(value.username),
+        password: asString(value.password),
+        oauth2: readOAuth2(value.oauth2),
+      };
     case "apikey":
       return {
         ...base,
@@ -240,12 +285,26 @@ function readFolder(
  */
 function detect(input: DetectInput): number {
   if (!isObject(input.json)) return 0;
-  return input.json.format === "volt.collection" ? 1 : 0;
+  if (input.json.format !== "volt.collection") return 0;
+
+  // A collection folder's `volt.json` carried this same marker in the first
+  // build that wrote one. It is not an export: it names the collection and
+  // holds none of its requests, so claiming it here produced an empty
+  // collection with full confidence and no warning.
+  return isObject(input.json.collection) ? 1 : 0;
 }
 
 function parse(input: DetectInput): ImportResult {
   if (!isObject(input.json) || input.json.format !== "volt.collection") {
     throw new ImportError("This is not a Volt collection file.");
+  }
+  // Reachable when the format was forced by hand, which is the one way past
+  // `detect`.
+  if (!isObject(input.json.collection)) {
+    throw new ImportError(
+      "This is the manifest of a Volt collection folder, not an exported collection.",
+      "Use the folder button above the collection list and choose the folder itself.",
+    );
   }
 
   const result = emptyResult("volt");

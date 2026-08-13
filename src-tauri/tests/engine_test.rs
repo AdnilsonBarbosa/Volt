@@ -7,7 +7,7 @@
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use volt_lib::http::engine::{apply_params, Engine};
-use volt_lib::http::types::{BodySpec, BodyType, KeyValue, RequestSpec};
+use volt_lib::http::types::{BodySpec, BodyType, DigestCredentials, KeyValue, RequestSpec};
 
 // ---------------------------------------------------------------------------
 // Local echo server: reflects method, path and every request header as JSON.
@@ -83,6 +83,57 @@ async fn echo_server(delay_ms: u64) -> String {
     addr.to_string()
 }
 
+/// A server that demands Digest authentication.
+///
+/// Stateless on purpose: it answers on the presence of an `Authorization`
+/// header rather than on a connection counter, so it behaves the same whether
+/// reqwest reuses the connection or opens a second one.
+async fn digest_server(challenge: &'static str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 65536];
+                let Ok(n) = sock.read(&mut buf).await else {
+                    return;
+                };
+                let request = String::from_utf8_lossy(&buf[..n]).to_string();
+
+                let authorization = request
+                    .lines()
+                    .find_map(|line| line.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case("authorization")))
+                    .map(|(_, v)| v.trim().to_string());
+
+                let response = match authorization {
+                    None => format!(
+                        "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: {challenge}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    ),
+                    Some(value) => {
+                        let body = request.split_once("\r\n\r\n").map(|(_, b)| b).unwrap_or("");
+                        let payload =
+                            serde_json::json!({ "authorization": value, "body": body }).to_string();
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            payload.len(),
+                            payload
+                        )
+                    }
+                };
+
+                let _ = sock.write_all(response.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            });
+        }
+    });
+
+    addr.to_string()
+}
+
 fn spec(method: &str, url: &str) -> RequestSpec {
     RequestSpec {
         id: "test-1".into(),
@@ -94,9 +145,11 @@ fn spec(method: &str, url: &str) -> RequestSpec {
             body_type: BodyType::None,
             raw: None,
             form: None,
+            graphql_variables: None,
         },
         timeout_ms: Some(10_000),
         follow_redirects: Some(true),
+        digest: None,
     }
 }
 
@@ -178,6 +231,7 @@ async fn post_json_sends_body_and_defaults_content_type() {
         body_type: BodyType::Json,
         raw: Some(r#"{"name":"volt"}"#.into()),
         form: None,
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -190,6 +244,212 @@ async fn post_json_sends_body_and_defaults_content_type() {
 }
 
 #[tokio::test]
+async fn a_graphql_body_goes_out_as_one_json_document() {
+    let addr = echo_server(0).await;
+    let engine = Engine::new();
+    let mut req = spec("POST", &format!("http://{addr}/graphql"));
+    req.body = BodySpec {
+        body_type: BodyType::GraphQl,
+        raw: Some("query($id: ID!) { user(id: $id) { name } }".into()),
+        form: None,
+        graphql_variables: Some(r#"{"id": "42"}"#.into()),
+    };
+
+    let res = engine.execute(req).await;
+    assert!(res.error.is_none(), "unexpected error: {:?}", res.error);
+
+    let echo = echoed(&res);
+    assert_eq!(echo["headers"]["content-type"], "application/json");
+
+    let sent: serde_json::Value =
+        serde_json::from_str(echo["body"].as_str().unwrap()).expect("the body must be JSON");
+    assert_eq!(sent["query"], "query($id: ID!) { user(id: $id) { name } }");
+    assert_eq!(sent["variables"]["id"], "42");
+}
+
+#[tokio::test]
+async fn a_graphql_body_with_broken_variables_is_refused_before_sending() {
+    let addr = echo_server(0).await;
+    let engine = Engine::new();
+    let mut req = spec("POST", &format!("http://{addr}/graphql"));
+    req.body = BodySpec {
+        body_type: BodyType::GraphQl,
+        raw: Some("query { me { id } }".into()),
+        form: None,
+        graphql_variables: Some("{ not json }".into()),
+    };
+
+    let res = engine.execute(req).await;
+    let error = res.error.expect("a malformed variables document must not be sent");
+    assert_eq!(error.kind, "graphql_variables");
+    assert!(res.status.is_none(), "nothing should have reached the server");
+}
+
+// ---------------------------------------------------------------------------
+// Digest authentication
+// ---------------------------------------------------------------------------
+
+const DIGEST_CHALLENGE: &str =
+    "Digest realm=\"test@volt\", qop=\"auth\", algorithm=MD5, nonce=\"dcd98b7102dd2f0e\", opaque=\"5ccc069c\"";
+
+fn with_digest(mut req: RequestSpec, username: &str, password: &str) -> RequestSpec {
+    req.digest = Some(DigestCredentials {
+        username: username.into(),
+        password: password.into(),
+    });
+    req
+}
+
+#[tokio::test]
+async fn a_digest_challenge_is_answered_and_the_request_retried() {
+    let addr = digest_server(DIGEST_CHALLENGE).await;
+    let engine = Engine::new();
+    let req = with_digest(
+        spec("GET", &format!("http://{addr}/secure/data")),
+        "volt",
+        "s3cret",
+    );
+
+    let res = engine.execute(req).await;
+
+    assert!(res.error.is_none(), "unexpected error: {:?}", res.error);
+    assert_eq!(res.status, Some(200), "the retry should have succeeded");
+
+    let sent = echoed(&res)["authorization"].as_str().unwrap().to_string();
+    assert!(sent.starts_with("Digest "));
+    assert!(sent.contains("username=\"volt\""));
+    assert!(sent.contains("realm=\"test@volt\""));
+    assert!(sent.contains("nonce=\"dcd98b7102dd2f0e\""));
+    assert!(sent.contains("uri=\"/secure/data\""), "got {sent}");
+    assert!(sent.contains("qop=auth"));
+    assert!(sent.contains("nc=00000001"));
+    assert!(sent.contains("opaque=\"5ccc069c\""));
+    assert!(!sent.contains("s3cret"), "the password must never be sent");
+}
+
+#[tokio::test]
+async fn the_digest_response_matches_what_the_server_would_compute() {
+    // The hash itself is checked against the RFC 7616 vectors in the unit
+    // tests. What this proves is the plumbing: that the method, the request
+    // target and the server's own nonce are the ones fed into it.
+    let addr = digest_server(DIGEST_CHALLENGE).await;
+    let engine = Engine::new();
+    let req = with_digest(
+        spec("POST", &format!("http://{addr}/secure/data?page=2")),
+        "volt",
+        "s3cret",
+    );
+
+    let res = engine.execute(req).await;
+    let sent = echoed(&res)["authorization"].as_str().unwrap().to_string();
+
+    let cnonce = sent
+        .split(", ")
+        .find_map(|part| part.strip_prefix("cnonce=\""))
+        .and_then(|value| value.strip_suffix('"'))
+        .expect("a client nonce");
+
+    let challenge = volt_lib::http::digest::parse_challenge(DIGEST_CHALLENGE).unwrap();
+    let expected = volt_lib::http::digest::authorization(
+        &challenge,
+        "volt",
+        "s3cret",
+        "POST",
+        "/secure/data?page=2",
+        cnonce,
+        1,
+    );
+
+    assert_eq!(sent, expected);
+}
+
+#[tokio::test]
+async fn a_wrong_digest_password_produces_a_different_response() {
+    let addr = digest_server(DIGEST_CHALLENGE).await;
+    let engine = Engine::new();
+
+    let right = engine
+        .execute(with_digest(spec("GET", &format!("http://{addr}/x")), "volt", "s3cret"))
+        .await;
+    let wrong = engine
+        .execute(with_digest(spec("GET", &format!("http://{addr}/x")), "volt", "wrong"))
+        .await;
+
+    let of = |res: &volt_lib::http::types::HttpResult| {
+        echoed(res)["authorization"]
+            .as_str()
+            .unwrap()
+            .split(", ")
+            .find_map(|part| part.strip_prefix("response=\""))
+            .map(|v| v.trim_end_matches('"').to_string())
+            .unwrap()
+    };
+
+    assert_ne!(of(&right), of(&wrong));
+}
+
+#[tokio::test]
+async fn a_request_without_digest_credentials_keeps_the_401() {
+    // No credentials means no retry: the 401 is the answer, and rewriting it
+    // into an error would hide the server's own body.
+    let addr = digest_server(DIGEST_CHALLENGE).await;
+    let engine = Engine::new();
+
+    let res = engine.execute(spec("GET", &format!("http://{addr}/secure"))).await;
+
+    assert_eq!(res.status, Some(401));
+    assert!(res.error.is_none());
+}
+
+#[tokio::test]
+async fn a_401_that_is_not_digest_is_returned_untouched() {
+    let addr = digest_server("Basic realm=\"legacy\"").await;
+    let engine = Engine::new();
+    let req = with_digest(spec("GET", &format!("http://{addr}/secure")), "volt", "s3cret");
+
+    let res = engine.execute(req).await;
+
+    assert_eq!(res.status, Some(401), "the server's own answer must survive");
+    assert!(res.error.is_none());
+}
+
+#[tokio::test]
+async fn a_challenge_asking_only_for_auth_int_is_refused_with_a_reason() {
+    let addr = digest_server("Digest realm=\"r\", nonce=\"n\", qop=\"auth-int\"").await;
+    let engine = Engine::new();
+    let req = with_digest(spec("GET", &format!("http://{addr}/secure")), "volt", "s3cret");
+
+    let res = engine.execute(req).await;
+
+    let error = res.error.expect("an unsupported qop must be reported");
+    assert_eq!(error.kind, "digest");
+    assert!(error.message.contains("auth-int"));
+}
+
+#[tokio::test]
+async fn a_digest_retry_carries_the_body_a_second_time() {
+    // The request is built twice, so a body consumed by the first attempt
+    // would arrive empty on the one that counts.
+    let addr = digest_server(DIGEST_CHALLENGE).await;
+    let engine = Engine::new();
+    let mut req = with_digest(spec("POST", &format!("http://{addr}/secure")), "volt", "s3cret");
+    req.body = BodySpec {
+        body_type: BodyType::Json,
+        raw: Some(r#"{"keep":"me"}"#.into()),
+        form: None,
+        graphql_variables: None,
+    };
+
+    let res = engine.execute(req).await;
+    assert_eq!(res.status, Some(200));
+    assert!(echoed(&res)["authorization"].as_str().unwrap().starts_with("Digest "));
+    assert_eq!(
+        echoed(&res)["body"], r#"{"keep":"me"}"#,
+        "the retry must carry the body, not an empty one"
+    );
+}
+
+#[tokio::test]
 async fn explicit_content_type_is_not_overridden() {
     let addr = echo_server(0).await;
     let engine = Engine::new();
@@ -199,6 +459,7 @@ async fn explicit_content_type_is_not_overridden() {
         body_type: BodyType::Json,
         raw: Some("{}".into()),
         form: None,
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -242,6 +503,7 @@ async fn urlencoded_body_is_encoded_with_the_right_content_type() {
             kv("name", "volt client", true),
             kv("skipped", "x", false),
         ]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -262,6 +524,7 @@ async fn multipart_form_sets_boundary_content_type() {
         body_type: BodyType::Form,
         raw: None,
         form: Some(vec![kv("field", "value", true)]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -448,6 +711,7 @@ async fn a_multipart_form_attaches_the_file_contents() {
             kv("caption", "A greeting", true),
             file_kv("attachment", file.to_str().unwrap()),
         ]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -485,6 +749,7 @@ async fn an_uploaded_file_gets_a_content_type_from_its_extension() {
         body_type: BodyType::Form,
         raw: None,
         form: Some(vec![file_kv("payload", file.to_str().unwrap())]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -507,6 +772,7 @@ async fn a_missing_file_refuses_to_send_rather_than_uploading_nothing() {
         body_type: BodyType::Form,
         raw: None,
         form: Some(vec![file_kv("attachment", "C:/definitely/not/here.png")]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -528,6 +794,7 @@ async fn a_file_row_with_no_file_chosen_is_reported() {
         body_type: BodyType::Form,
         raw: None,
         form: Some(vec![file_kv("attachment", "   ")]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -548,6 +815,7 @@ async fn a_folder_is_not_accepted_as_a_file() {
             "attachment",
             std::env::temp_dir().to_str().unwrap(),
         )]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -569,6 +837,7 @@ async fn a_disabled_file_row_is_skipped_entirely() {
         body_type: BodyType::Form,
         raw: None,
         form: Some(vec![kv("caption", "text only", true), missing]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;
@@ -591,6 +860,7 @@ async fn a_url_encoded_body_sends_a_file_row_as_text() {
         body_type: BodyType::UrlEncoded,
         raw: None,
         form: Some(vec![file_kv("path", "C:/somewhere/file.png")]),
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;

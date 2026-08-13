@@ -77,9 +77,12 @@ describe("OpenAPI 3", () => {
     expect(admin.requests[0].name).toBe("deleteUser");
   });
 
-  it("turns the server into a baseUrl variable", () => {
+  // On the collection: the server URL describes this API, it is not one of
+  // several environments to choose between. Requests send without a selection.
+  it("turns the server into the collection's own baseUrl", () => {
     const result = parse(OPENAPI_3);
-    expect(result.environments[0].variables[0]).toMatchObject({
+    expect(result.environments).toHaveLength(0);
+    expect(result.collections[0].variables?.[0]).toMatchObject({
       name: "baseUrl",
       value: "https://api.example.com/v1",
     });
@@ -151,7 +154,7 @@ describe("OpenAPI 3", () => {
       ],
       paths: { "/a": { get: {} } },
     });
-    expect(result.environments[0].variables[0].value).toBe("https://eu.example.com");
+    expect(result.collections[0].variables?.[0].value).toBe("https://eu.example.com");
   });
 });
 
@@ -372,7 +375,7 @@ describe("Swagger 2.0", () => {
 
   it("builds the base URL from host, basePath and schemes", () => {
     const result = openApiImporter.parse(input(SWAGGER));
-    expect(result.environments[0].variables[0].value).toBe("https://api.legacy.com/v2");
+    expect(result.collections[0].variables?.[0].value).toBe("https://api.legacy.com/v2");
     expect(result.format).toBe("swagger");
   });
 

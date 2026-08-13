@@ -6,7 +6,17 @@
  */
 import { allRequests, exportableVariables, type ExportFormat, type ExportTree } from "../export";
 import { WITHHELD } from "../redact";
-import { describeRequest, type DocRequest, type DocRow } from "./describe";
+import { describeRequest, type DocBody, type DocRequest, type DocRow } from "./describe";
+
+/** The fence language for a body, so GitHub highlights it. */
+const FENCE_LANGUAGE: Record<DocBody["kind"], string> = {
+  none: "",
+  json: "json",
+  graphql: "graphql",
+  text: "",
+  form: "",
+  urlencoded: "",
+};
 
 /** Escapes the characters that would break a table cell. */
 function cell(text: string): string {
@@ -61,7 +71,10 @@ function section(request: DocRequest): string[] {
     if (request.body.rows.length > 0) {
       lines.push(...table("Fields", request.body.rows));
     } else if (request.body.text) {
-      lines.push("```" + (request.body.kind === "json" ? "json" : ""), request.body.text, "```", "");
+      lines.push("```" + FENCE_LANGUAGE[request.body.kind], request.body.text, "```", "");
+    }
+    if (request.body.variables) {
+      lines.push("**Variables**", "", "```json", request.body.variables, "```", "");
     }
   }
 

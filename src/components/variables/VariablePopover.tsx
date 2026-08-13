@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Lock } from "lucide-react";
 import { Button } from "../ui/Button";
@@ -13,8 +13,12 @@ import { notify } from "../../core/notify";
  * The small editor that opens when a variable is clicked.
  *
  * Deliberately not a dialog: changing a value should not take the user out of
- * the request they are writing. It floats next to the variable, saves to the
- * active environment, and closes.
+ * the request they are writing. It floats next to the variable, saves to
+ * whichever layer is chosen, and closes.
+ *
+ * Every layer is a destination, not only the environments. Offering just the
+ * environments made defining a variable mean creating or selecting one first —
+ * which is the thing the layers exist to avoid.
  */
 
 export interface PopoverAnchor {
@@ -49,8 +53,38 @@ export function VariablePopover({
     lookup.variable && !lookup.variable.secret ? lookup.variable.value : "",
   );
   const [secret, setSecret] = useState(lookup.variable?.secret ?? false);
-  const [targetId, setTargetId] = useState(activeId ?? environments[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
+
+  // Everywhere this could be saved, most specific first. A collection's own
+  // variables are the usual answer for a `baseUrl`, so they lead.
+  const targets = useMemo(() => {
+    const list: { id: string; label: string }[] = [];
+    if (sources.collection) list.push({ id: sources.collection.id, label: "This collection" });
+    for (const environment of environments) {
+      list.push({ id: environment.id, label: environment.name });
+    }
+    if (sources.globals) list.push({ id: sources.globals.id, label: "Globals (everywhere)" });
+    return list;
+  }, [sources.collection, sources.globals, environments]);
+
+  // Where the value is now, so editing an existing one does not silently move
+  // it to a different layer and leave the old one shadowing the new.
+  const owner = useMemo(() => {
+    for (const layer of [sources.environment, sources.collection, sources.globals]) {
+      if (layer?.variables.some((v) => v.name === anchor.name)) return layer.id;
+    }
+    return null;
+  }, [sources.environment, sources.collection, sources.globals, anchor.name]);
+
+  const preferred =
+    owner ?? sources.collection?.id ?? activeId ?? sources.globals?.id ?? environments[0]?.id ?? "";
+
+  const [targetId, setTargetId] = useState(preferred);
+
+  // The layers load on demand, so the list can fill in after this opened.
+  useEffect(() => {
+    if (!targets.some((t) => t.id === targetId)) setTargetId(preferred);
+  }, [targets, targetId, preferred]);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,9 +128,11 @@ export function VariablePopover({
   const save = async () => {
     setBusy(true);
     try {
-      // Somewhere to put it: the chosen environment, or a new one when the
-      // workspace has none at all.
-      let target = environments.find((e) => e.id === targetId);
+      // Somewhere to put it: the chosen layer, or a new environment when the
+      // workspace has nothing at all — which now only happens before the
+      // globals have been read.
+      const layers = [sources.collection, sources.globals, ...environments];
+      let target = layers.find((layer) => layer?.id === targetId) ?? null;
       if (!target) {
         const created = await createEnvironment("Local");
         if (!created) return;
@@ -212,21 +248,28 @@ export function VariablePopover({
           </label>
 
           <label className="varpop-field">
-            <span className="varpop-label">Environment</span>
+            <span className="varpop-label">Save in</span>
             <select
               className="select"
               value={targetId}
               disabled={busy}
               onChange={(e) => setTargetId(e.target.value)}
             >
-              {environments.length === 0 && <option value="">Create “Local”</option>}
-              {environments.map((environment) => (
-                <option key={environment.id} value={environment.id}>
-                  {environment.name}
+              {targets.length === 0 && <option value="">Create “Local”</option>}
+              {targets.map((target) => (
+                <option key={target.id} value={target.id}>
+                  {target.label}
                 </option>
               ))}
             </select>
           </label>
+
+          {targetId === sources.collection?.id && (
+            <p className="varpop-note">
+              On for this collection&rsquo;s requests, whichever environment is selected — and
+              whether or not one is.
+            </p>
+          )}
 
           <div className="varpop-secret">
             <Checkbox checked={secret} onChange={setSecret} label="Secret" />

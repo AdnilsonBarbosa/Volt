@@ -56,6 +56,16 @@ export interface ImportedCollection {
   description: string;
   folders: ImportedFolder[];
   requests: ImportedRequest[];
+  /**
+   * The collection's own variables.
+   *
+   * Postman's collection-level `variable` array and OpenAPI's server URL are
+   * both properties of the collection, not environments you pick between. They
+   * go onto the collection so an imported collection sends straight away —
+   * which is what Postman and Bruno do, and what an import that lands in an
+   * environment nobody selected does not.
+   */
+  variables?: ImportedVariable[];
 }
 
 export interface ImportedVariable {
@@ -150,7 +160,9 @@ export function countResult(result: ImportResult): ImportCounts {
     collections: result.collections.length,
     folders,
     requests,
-    variables: result.environments.reduce((sum, e) => sum + e.variables.length, 0),
+    variables:
+      result.environments.reduce((sum, e) => sum + e.variables.length, 0) +
+      result.collections.reduce((sum, c) => sum + (c.variables?.length ?? 0), 0),
   };
 }
 

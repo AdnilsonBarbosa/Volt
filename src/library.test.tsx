@@ -262,8 +262,11 @@ describe("first run", () => {
 
   it("shows the workspace name in the top bar", async () => {
     await boot();
-    const select = screen.getByLabelText("Workspace") as HTMLSelectElement;
-    expect(select.value).toBe("ws-1");
+    // The picker shows the name, not the id: it is Volt's own dropdown now,
+    // because the platform's popup could not be styled to match the app.
+    expect(screen.getByRole("combobox", { name: "Workspace" }).textContent).toContain(
+      "Local Workspace",
+    );
   });
 });
 
@@ -317,6 +320,11 @@ describe("collections", () => {
 
     await waitFor(() => expect(backend.collections).toHaveLength(0));
     expect(backend.requests).toHaveLength(0);
+
+    // And it leaves the screen. Asserting only on the backend is what let a
+    // delete ship that emptied the database and left the row sitting there:
+    // the command was sent, the refresh that follows it never ran.
+    await waitFor(() => expect(screen.queryByText("Test API")).toBeNull());
   });
 });
 

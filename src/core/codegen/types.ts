@@ -35,7 +35,12 @@ export interface NormalizedBody {
 }
 
 export interface NormalizedAuth {
-  kind: "none" | "basic" | "bearer" | "apikey";
+  /**
+   * `digest` is the one kind that produces no header. It is computed against a
+   * nonce the server issues, so a generator either expresses it as its client
+   * library's own digest option or cannot express it at all.
+   */
+  kind: "none" | "basic" | "bearer" | "apikey" | "digest";
   username?: string;
   password?: string;
   token?: string;

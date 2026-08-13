@@ -31,6 +31,12 @@ export interface NormalizeOptions {
   environment?: Environment | null;
   /** Include the real values of secrets. Off by default and never silent. */
   revealSecrets?: boolean;
+  /**
+   * The collection's authorization, for a request set to inherit. Its
+   * credential is blank — that value lives in the OS vault — so it becomes a
+   * placeholder here.
+   */
+  inherited?: AuthConfig | null;
 }
 
 const PLACEHOLDER = /\{\{\s*([\w.-]+)\s*\}\}/g;
@@ -82,6 +88,38 @@ function enabledRows(rows: KeyValue[]): KeyValue[] {
   return rows.filter((row) => row.enabled && row.key.trim() !== "");
 }
 
+/**
+ * A collection's authorization with its blank credential named.
+ *
+ * The value itself is in the OS vault and never reaches the webview, so
+ * generating straight from it would produce code carrying no Authorization at
+ * all — worse than code that plainly says where the token goes.
+ */
+function withPlaceholder(
+  auth: AuthConfig,
+  state: { placeholders: Set<string>; usedSecret: boolean },
+): AuthConfig {
+  const fill = (value: string, name: string) => {
+    if (value !== "") return value;
+    const placeholder = placeholderFor(name);
+    state.placeholders.add(placeholder);
+    state.usedSecret = true;
+    return placeholder;
+  };
+
+  switch (auth.type) {
+    case "basic":
+    case "digest":
+      return { ...auth, password: fill(auth.password, "password") };
+    case "bearer":
+      return { ...auth, token: fill(auth.token, "token") };
+    case "apikey":
+      return { ...auth, apiKeyValue: fill(auth.apiKeyValue, auth.apiKeyName || "apiKey") };
+    default:
+      return auth;
+  }
+}
+
 function normalizeAuth(
   auth: AuthConfig,
   options: NormalizeOptions,
@@ -90,6 +128,14 @@ function normalizeAuth(
   const value = (text: string) => substitute(text, options, state);
 
   switch (auth.type) {
+    case "inherit": {
+      const parent = options.inherited;
+      // One hop only: a collection has nothing above it to inherit from.
+      if (!parent || parent.type === "none" || parent.type === "inherit") {
+        return { kind: "none" };
+      }
+      return normalizeAuth(withPlaceholder(parent, state), options, state);
+    }
     case "basic":
       return {
         kind: "basic",
@@ -98,6 +144,21 @@ function normalizeAuth(
       };
     case "bearer":
       return { kind: "bearer", token: value(auth.token) };
+    case "oauth2": {
+      // The real token is fetched at send time, in Rust, and never enters this
+      // window — so there is nothing here to emit but a named placeholder.
+      // Emitting no header at all would hand the reader a snippet that
+      // silently fails to authenticate.
+      state.placeholders.add("YOUR_ACCESS_TOKEN");
+      state.usedSecret = true;
+      return { kind: "bearer", token: "YOUR_ACCESS_TOKEN" };
+    }
+    case "digest":
+      return {
+        kind: "digest",
+        username: value(auth.username),
+        password: value(auth.password),
+      };
     case "apikey":
       return {
         kind: "apikey",
@@ -155,6 +216,31 @@ function normalizeBody(
       return { kind: "json", raw, fields: [], json: parsed };
     }
 
+    case "graphql": {
+      const query = value(spec.body.raw).trim();
+      if (query === "") return empty;
+
+      // Generated code posts the same one JSON document Volt sends, so what
+      // the user copies out behaves identically to what they just ran. Built
+      // with JSON.stringify for the same reason Rust builds it with serde: a
+      // query containing a quote breaks any hand-rolled interpolation.
+      const rawVariables = value(spec.body.graphqlVariables ?? "").trim();
+      let variables: unknown = {};
+      if (rawVariables !== "") {
+        try {
+          variables = JSON.parse(rawVariables);
+        } catch {
+          // Unparseable — usually a `{{variable}}` standing in for a number.
+          // The document still has to be valid JSON, so the text goes in as a
+          // string rather than being dropped without a word.
+          variables = rawVariables;
+        }
+      }
+
+      const payload = { query, variables };
+      return { kind: "json", raw: JSON.stringify(payload, null, 2), fields: [], json: payload };
+    }
+
     case "text": {
       const raw = value(spec.body.raw);
       return raw === "" ? empty : { kind: "text", raw, fields: [] };
@@ -208,7 +294,7 @@ export function normalize(
 
   // Literal credentials are masked after resolution, so a resolved secret
   // variable is not masked twice.
-  if (auth.kind === "basic") {
+  if (auth.kind === "basic" || auth.kind === "digest") {
     auth.password = protectLiteral(auth.password, "YOUR_PASSWORD", options, state);
   } else if (auth.kind === "bearer") {
     auth.token = protectLiteral(auth.token, "YOUR_TOKEN", options, state);

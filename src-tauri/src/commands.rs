@@ -155,6 +155,90 @@ pub async fn set_environment_variables(
         .await
 }
 
+/// The workspace's globals — the layer under everything, selected never.
+///
+/// Created on first read: globals are not something a user sets up, they
+/// simply exist.
+#[tauri::command]
+pub async fn get_globals(db: State<'_, Db>, workspace_id: String) -> Result<Environment> {
+    db.transaction(move |tx| environments::globals(tx, &workspace_id))
+        .await
+}
+
+/// A collection's own variables — on for its requests, selected never.
+///
+/// This is what makes one active environment enough: `baseUrl` belongs to the
+/// collection that uses it, instead of to an environment you keep switching.
+#[tauri::command]
+pub async fn get_collection_variables(
+    db: State<'_, Db>,
+    collection_id: String,
+) -> Result<Environment> {
+    db.transaction(move |tx| environments::collection_variables(tx, &collection_id))
+        .await
+}
+
+/// Remembers the environment a collection works against.
+#[tauri::command]
+pub async fn set_collection_environment(
+    db: State<'_, Db>,
+    id: String,
+    environment_id: Option<String>,
+) -> Result<Collection> {
+    db.call(move |conn| collections::set_environment(conn, &id, environment_id.as_deref()))
+        .await
+}
+
+/// The authorization every request in a collection can inherit, credentials
+/// included.
+///
+/// Handed back for the same narrow reason as [`get_request`]: the editor has to
+/// show that a value is there. It is masked on screen and never logged.
+#[tauri::command]
+pub async fn get_collection_auth(
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+    id: String,
+) -> Result<crate::auth::AuthConfig> {
+    let store = secrets.inner().clone();
+    db.call(move |conn| collections::auth_with_secrets(conn, &store, &id))
+        .await
+}
+
+/// Replaces a collection's shared authorization.
+#[tauri::command]
+pub async fn set_collection_auth(
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+    id: String,
+    auth: crate::auth::AuthConfig,
+) -> Result<Collection> {
+    let store = secrets.inner().clone();
+    db.transaction(move |tx| collections::set_auth(tx, &store, &id, &auth))
+        .await
+}
+
+/// Persists one value captured from a response into an environment.
+///
+/// Separate from [`set_environment_variables`] on purpose: this writes a single
+/// row without touching the rest, so a capture landing while the environment
+/// editor is open cannot discard what the user is typing.
+#[tauri::command]
+pub async fn capture_to_environment(
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+    environment_id: String,
+    name: String,
+    value: String,
+    secret: bool,
+) -> Result<Environment> {
+    let store = secrets.inner().clone();
+    db.transaction(move |tx| {
+        environments::upsert_variable(tx, &store, &environment_id, &name, &value, secret)
+    })
+    .await
+}
+
 // ---------------------------------------------------------------------------
 // Workspaces
 // ---------------------------------------------------------------------------
@@ -238,6 +322,236 @@ pub async fn duplicate_collection(
     let store = secrets.inner().clone();
     db.transaction(move |tx| collections::duplicate(tx, &store, &id))
         .await
+}
+
+/// Writes a collection out as a folder of files, for a repository.
+///
+/// Not in a transaction, because the database is only read — what is being
+/// changed is the filesystem, and a half-written folder is repaired by writing
+/// it again rather than by rolling anything back.
+#[tauri::command]
+pub async fn export_collection_folder(
+    db: State<'_, Db>,
+    id: String,
+    path: String,
+) -> Result<crate::filestore::FolderReport> {
+    db.call(move |conn| {
+        let report = crate::filestore::write_collection(conn, &id, std::path::Path::new(&path))?;
+        // Remembered on the way out, so the next save — and everything git
+        // does — works on this folder without asking again.
+        collections::set_folder_path(conn, &id, &path)?;
+        Ok(report)
+    })
+    .await
+}
+
+/// Reads a collection folder back in, as a new collection.
+///
+/// In a transaction: a folder that turns out to be malformed halfway through
+/// must leave no half-built collection in the sidebar.
+#[tauri::command]
+pub async fn import_collection_folder(
+    db: State<'_, Db>,
+    secrets: State<'_, Secrets>,
+    path: String,
+    workspace_id: String,
+) -> Result<crate::filestore::FolderReport> {
+    let store = secrets.inner().clone();
+    db.transaction(move |tx| {
+        crate::filestore::read_collection(tx, &store, std::path::Path::new(&path), &workspace_id)
+    })
+    .await
+}
+
+/// Where a collection would be written if nobody chose anywhere.
+///
+/// Documents rather than the app's own data directory: this folder is meant to
+/// be opened, read and committed, and none of those happen comfortably inside
+/// `AppData`. `root` overrides it — the user's own repositories folder, say —
+/// and empty means "wherever this platform keeps documents".
+///
+/// The leaf name comes from the same slug the writer uses, so the folder a
+/// collection is offered is the folder its files describe.
+#[tauri::command]
+pub async fn default_collection_folder(
+    app: tauri::AppHandle,
+    db: State<'_, Db>,
+    id: String,
+    root: String,
+) -> Result<String> {
+    use tauri::Manager;
+
+    let collection = db.call(move |conn| collections::get(conn, &id)).await?;
+
+    let base = if root.trim().is_empty() {
+        app.path()
+            .document_dir()
+            .map(|documents| documents.join("Volt Collections"))
+            // A machine with no documents directory is unusual but not a
+            // reason to fail: the app's own data directory still works, and
+            // the user can move it.
+            .or_else(|_| app.path().app_data_dir().map(|data| data.join("collections")))
+            .map_err(|e| StorageError::Corrupt(format!("no folder to write into: {e}")))?
+    } else {
+        std::path::PathBuf::from(root.trim())
+    };
+
+    Ok(base
+        .join(crate::filestore::slug(&collection.name))
+        .display()
+        .to_string())
+}
+
+/// Remembers where a collection lives on disk, so it is asked for once.
+#[tauri::command]
+pub async fn set_collection_folder(
+    db: State<'_, Db>,
+    id: String,
+    path: String,
+) -> Result<Collection> {
+    db.call(move |conn| collections::set_folder_path(conn, &id, &path))
+        .await
+}
+
+// ---------------------------------------------------------------------------
+// Git
+//
+// Every one of these resolves the folder from the collection rather than
+// taking a path, so "this collection is not linked to a folder" is answered in
+// one place and git is never pointed at a directory nothing chose.
+// ---------------------------------------------------------------------------
+
+type GitResult<T> = std::result::Result<T, crate::git::GitError>;
+
+/// The one folder every collection is written into, and the repository git
+/// works on.
+///
+/// One repository rather than one per collection: a team keeps its API
+/// collections together, and a folder each would mean a remote each. `root`
+/// is the configured collections folder; empty means the platform default.
+fn repository_root(app: &tauri::AppHandle, root: &str) -> GitResult<std::path::PathBuf> {
+    use tauri::Manager;
+
+    if !root.trim().is_empty() {
+        return Ok(std::path::PathBuf::from(root.trim()));
+    }
+
+    app.path()
+        .document_dir()
+        .map(|documents| documents.join("Volt Collections"))
+        .or_else(|_| app.path().app_data_dir().map(|data| data.join("collections")))
+        .map_err(|_| crate::git::GitError {
+            kind: "no_folder".into(),
+            message: "There is nowhere to keep collections on this machine.".into(),
+            hint: Some("Set a collections folder in Settings → Data.".into()),
+        })
+}
+
+/// The installed git's version, or null when there is none.
+#[tauri::command]
+pub async fn git_version() -> std::result::Result<Option<String>, ()> {
+    Ok(crate::git::version().await)
+}
+
+/// Everything the git screen needs in one round trip.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitOverview {
+    /// The folder git is working on, so the screen can show it.
+    pub root: String,
+    /// False when the folder has never been written to.
+    pub exists: bool,
+    pub repository: bool,
+    /// The `origin` URL, credentials removed. Null when there is no remote.
+    pub remote: Option<String>,
+    /// Null when the folder is not a repository yet.
+    pub status: Option<crate::git::Status>,
+}
+
+#[tauri::command]
+pub async fn git_overview(app: tauri::AppHandle, root: String) -> GitResult<GitOverview> {
+    let path = repository_root(&app, &root)?;
+    let exists = path.is_dir();
+
+    if !exists {
+        return Ok(GitOverview {
+            root: path.display().to_string(),
+            exists: false,
+            repository: false,
+            remote: None,
+            status: None,
+        });
+    }
+
+    let repository = crate::git::is_repository(&path).await;
+    Ok(GitOverview {
+        root: path.display().to_string(),
+        exists: true,
+        repository,
+        remote: if repository { crate::git::remote(&path).await } else { None },
+        status: if repository {
+            Some(crate::git::status(&path).await?)
+        } else {
+            None
+        },
+    })
+}
+
+#[tauri::command]
+pub async fn git_init(app: tauri::AppHandle, root: String) -> GitResult<()> {
+    let path = repository_root(&app, &root)?;
+    // Created rather than refused: a repository for collections that have not
+    // been written out yet is a perfectly reasonable starting point.
+    std::fs::create_dir_all(&path).map_err(|e| crate::git::GitError {
+        kind: "no_folder".into(),
+        message: format!("That folder could not be created: {e}"),
+        hint: None,
+    })?;
+    crate::git::init(&path).await
+}
+
+#[tauri::command]
+pub async fn git_commit(
+    app: tauri::AppHandle,
+    root: String,
+    message: String,
+) -> GitResult<crate::git::CommitOutcome> {
+    crate::git::commit(&repository_root(&app, &root)?, &message).await
+}
+
+#[tauri::command]
+pub async fn git_diff(
+    app: tauri::AppHandle,
+    root: String,
+    file: Option<String>,
+) -> GitResult<String> {
+    crate::git::diff(&repository_root(&app, &root)?, file.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn git_pull(app: tauri::AppHandle, root: String) -> GitResult<String> {
+    crate::git::pull(&repository_root(&app, &root)?).await
+}
+
+#[tauri::command]
+pub async fn git_push(app: tauri::AppHandle, root: String) -> GitResult<String> {
+    crate::git::push(&repository_root(&app, &root)?).await
+}
+
+/// Points the folder at a GitHub repository.
+#[tauri::command]
+pub async fn git_set_remote(
+    app: tauri::AppHandle,
+    root: String,
+    url: String,
+) -> GitResult<()> {
+    crate::git::set_remote(&repository_root(&app, &root)?, &url).await
+}
+
+/// The first push, which is also what tells someone the repository is missing.
+#[tauri::command]
+pub async fn git_push_upstream(app: tauri::AppHandle, root: String) -> GitResult<String> {
+    crate::git::push_upstream(&repository_root(&app, &root)?).await
 }
 
 #[tauri::command]

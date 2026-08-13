@@ -23,6 +23,8 @@ class Backend {
   folders: Row[] = [];
   requests: Row[] = [];
   environments: Row[] = [];
+  /** The collection layers, by collection id. Never in `environments`. */
+  collectionLayers: Record<string, Row> = {};
   state: Record<string, string> = {};
   private counter = 0;
 
@@ -105,10 +107,38 @@ class Backend {
         this.environments.push(created);
         return created;
       }
+      case "get_collection_variables": {
+        const collectionId = args.collectionId as string;
+        this.collectionLayers[collectionId] ??= {
+          id: `layer-${collectionId}`,
+          workspaceId: "ws-1",
+          name: "Collection variables",
+          sortOrder: 0,
+          createdAt: 0,
+          updatedAt: 0,
+          variables: [],
+        };
+        return this.collectionLayers[collectionId];
+      }
+      case "get_globals": {
+        this.collectionLayers.globals ??= {
+          id: "layer-globals",
+          workspaceId: "ws-1",
+          name: "Globals",
+          sortOrder: 0,
+          createdAt: 0,
+          updatedAt: 0,
+          variables: [],
+        };
+        return this.collectionLayers.globals;
+      }
       case "set_environment_variables": {
-        const env = this.environments.find((e) => e.id === args.id)!;
-        env.variables = args.variables;
-        return env;
+        // One command saves an environment or a layer, whichever holds the id.
+        const row =
+          this.environments.find((e) => e.id === args.id) ??
+          Object.values(this.collectionLayers).find((l) => l.id === args.id)!;
+        row.variables = args.variables;
+        return row;
       }
       case "set_app_state":
         this.state[args.key as string] = args.value as string;
@@ -208,33 +238,43 @@ async function importText(user: ReturnType<typeof userEvent.setup>, content: str
   return dialog;
 }
 
+/**
+ * A Postman collection's variables belong to the collection.
+ *
+ * Postman applies them whatever environment is selected, including none. Volt
+ * used to import them into a new environment, so a freshly imported collection
+ * showed every `{{variable}}` as missing until the user found and selected an
+ * environment they had never asked for. They now land on the collection, which
+ * is a layer that is always on and never selected.
+ */
 describe("importing a collection that uses variables", () => {
-  it("creates the environment holding the collection variables", async () => {
+  /** The layer belonging to the collection the import created. */
+  const layerOf = (index = 0) =>
+    backend.collectionLayers[backend.collections[index].id as string];
+
+  it("puts the collection variables on the collection", async () => {
     const user = await boot();
     await importText(user, COLLECTION);
 
-    await waitFor(() => expect(backend.environments).toHaveLength(1));
-    const variables = backend.environments[0].variables as { name: string; value: string }[];
+    await waitFor(() => expect(backend.collections).toHaveLength(1));
+    await waitFor(() => expect(layerOf()).toBeTruthy());
+
+    const variables = layerOf().variables as { name: string; value: string }[];
     expect(variables.map((v) => v.name)).toEqual(["baseUrl", "tipoDocumentoId"]);
     expect(variables[1].value).toBe("10");
   });
 
-  it("activates the imported environment so the variables actually resolve", async () => {
+  it("creates no environment, and selects nothing", async () => {
     const user = await boot();
     await importText(user, COLLECTION);
 
-    await waitFor(() => expect(backend.environments).toHaveLength(1));
-    // Without this the requests import fine but every {{variable}} is
-    // unresolved, which is exactly the reported bug.
-    expect(useLibraryStore.getState().activeEnvironmentId).toBe(backend.environments[0].id);
-  });
+    await waitFor(() => expect(backend.collections).toHaveLength(1));
+    await waitFor(() => expect(layerOf()).toBeTruthy());
 
-  it("remembers the selection across a restart", async () => {
-    const user = await boot();
-    await importText(user, COLLECTION);
-
-    await waitFor(() => expect(backend.environments).toHaveLength(1));
-    expect(backend.state.activeEnvironmentId).toBe(backend.environments[0].id);
+    // Nothing to pick, nothing picked: opening a request just works.
+    expect(backend.environments).toHaveLength(0);
+    expect(useLibraryStore.getState().activeEnvironmentId).toBeNull();
+    expect(backend.state.activeEnvironmentId).toBeUndefined();
   });
 
   it("keeps the template in the stored request", async () => {
@@ -245,7 +285,7 @@ describe("importing a collection that uses variables", () => {
     expect(backend.requests[0].url).toBe("{{baseUrl}}/tipos-documento/{{tipoDocumentoId}}");
   });
 
-  it("does not steal an environment the user had already chosen", async () => {
+  it("leaves the environment the user had already chosen alone", async () => {
     const user = await boot();
     backend.environments.push({
       id: "env-existing",
@@ -261,8 +301,34 @@ describe("importing a collection that uses variables", () => {
 
     await importText(user, COLLECTION);
 
-    await waitFor(() => expect(backend.environments).toHaveLength(2));
+    await waitFor(() => expect(backend.collections).toHaveLength(1));
     expect(useLibraryStore.getState().activeEnvironmentId).toBe("env-existing");
+    expect(backend.environments).toHaveLength(1);
+  });
+
+  it("gives two imported collections their own baseUrl", async () => {
+    const user = await boot();
+    const first = await importText(user, COLLECTION);
+    await waitFor(() => expect(backend.collections).toHaveLength(1));
+    await user.click(within(first).getByRole("button", { name: /done/i }));
+
+    const second = COLLECTION.replace("Documentos", "Pedidos").replace(
+      "https://api.example.com",
+      "https://b.dev",
+    );
+    await importText(user, second);
+    await waitFor(() => expect(backend.collections).toHaveLength(2));
+    await waitFor(() => expect(layerOf(1)).toBeTruthy());
+
+    const urlOf = (index: number) =>
+      (layerOf(index).variables as { name: string; value: string }[]).find(
+        (v) => v.name === "baseUrl",
+      )?.value;
+
+    // The case the whole arrangement exists for: two collections, no switching.
+    expect(urlOf(0)).toBe("https://api.example.com");
+    expect(urlOf(1)).toBe("https://b.dev");
+    expect(useLibraryStore.getState().activeEnvironmentId).toBeNull();
   });
 });
 

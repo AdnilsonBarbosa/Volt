@@ -1,7 +1,12 @@
-import { Check, X, Minus, Square, Loader } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, X, Minus, Square, Loader, Play, Download, Table2, Trash2 } from "lucide-react";
 import { Button } from "../ui/Button";
+import { Checkbox } from "../ui/Checkbox";
 import { useRunnerStore } from "../../store/runnerStore";
 import { formatDuration } from "../../core/utils";
+import { downloadTextFile } from "../../core/files";
+import { notify } from "../../core/notify";
+import { DataError, describeDataSet, parseDataFile } from "../../core/runner/data";
 import type { Assertion, RunOutcome } from "../../core/runner/types";
 
 /**
@@ -20,6 +25,19 @@ export function RunnerPanel() {
   const currentIndex = useRunnerStore((s) => s.currentIndex);
   const cancel = useRunnerStore((s) => s.cancel);
   const close = useRunnerStore((s) => s.close);
+  const start = useRunnerStore((s) => s.start);
+  const lastTarget = useRunnerStore((s) => s.lastTarget);
+  const report = useRunnerStore((s) => s.report);
+
+  /** Writes the finished run out as a file. */
+  const save = (format: "json" | "html") => {
+    const file = report(format);
+    if (!file) return;
+    const mime = format === "html" ? "text/html;charset=utf-8" : "application/json;charset=utf-8";
+    if (downloadTextFile(file.name, file.contents, mime)) {
+      notify(`Report saved as ${file.name}`, "success");
+    }
+  };
 
   if (!open) return null;
 
@@ -36,17 +54,41 @@ export function RunnerPanel() {
           </span>
         </div>
 
-        {phase === "running" ? (
-          <Button size="sm" onClick={cancel}>
-            <Square size={11} fill="currentColor" />
-            Stop
-          </Button>
-        ) : (
-          <Button size="sm" onClick={close}>
-            Close
-          </Button>
-        )}
+        <div className="runner-head-actions">
+          {phase !== "running" && lastTarget && (
+            <Button size="sm" variant="primary" onClick={() => void start(lastTarget)}>
+              <Play size={11} fill="currentColor" />
+              {records.length > 0 ? "Run again" : "Run"}
+            </Button>
+          )}
+
+          {summary && (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => save("html")}>
+                <Download size={11} />
+                HTML
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => save("json")}>
+                <Download size={11} />
+                JSON
+              </Button>
+            </>
+          )}
+
+          {phase === "running" ? (
+            <Button size="sm" onClick={cancel}>
+              <Square size={11} fill="currentColor" />
+              Stop
+            </Button>
+          ) : (
+            <Button size="sm" onClick={close}>
+              Close
+            </Button>
+          )}
+        </div>
       </header>
+
+      {phase !== "running" && <RunOptionsBar />}
 
       {summary && (
         <div className="runner-summary">
@@ -84,7 +126,14 @@ export function RunnerPanel() {
               </span>
 
               <span className="runner-request">
-                <span className="runner-request-name">{item.name}</span>
+                <span className="runner-request-name">
+                  {item.name}
+                  {/* Only when there is more than one pass: an iteration
+                      number beside every row of a single run is noise. */}
+                  {(item.iteration ?? 1) > 1 && (
+                    <span className="runner-iteration">#{item.iteration}</span>
+                  )}
+                </span>
                 <span className="runner-request-path">{item.path}</span>
               </span>
 
@@ -116,6 +165,112 @@ export function RunnerPanel() {
         })}
       </ol>
     </section>
+  );
+}
+
+/**
+ * How the next run is driven.
+ *
+ * Shown only when nothing is in flight: these change the shape of a run, and
+ * changing them halfway through one would make the results mean two things.
+ */
+function RunOptionsBar() {
+  const options = useRunnerStore((s) => s.options);
+  const setOptions = useRunnerStore((s) => s.setOptions);
+  const data = useRunnerStore((s) => s.data);
+  const setData = useRunnerStore((s) => s.setData);
+
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const readFile = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    try {
+      setData(parseDataFile(await file.text(), file.name));
+    } catch (e) {
+      setData(null);
+      setError(e instanceof DataError ? `${e.message} ${e.hint}`.trim() : "That file could not be read.");
+    }
+  };
+
+  return (
+    <div className="runner-options">
+      <label className="runner-option">
+        <span>Iterations</span>
+        <input
+          className="input runner-option-number"
+          type="number"
+          min={1}
+          max={1000}
+          value={options.iterations}
+          aria-label="Iterations"
+          // A data file decides the count, so the field would be a lie.
+          disabled={data !== null}
+          onChange={(e) => setOptions({ iterations: Math.max(1, Number(e.target.value) || 1) })}
+        />
+      </label>
+
+      <label className="runner-option">
+        <span>Delay</span>
+        <input
+          className="input runner-option-number"
+          type="number"
+          min={0}
+          max={60000}
+          step={100}
+          value={options.delayMs}
+          aria-label="Delay between requests in milliseconds"
+          onChange={(e) => setOptions({ delayMs: Math.max(0, Number(e.target.value) || 0) })}
+        />
+        <span className="runner-option-unit">ms</span>
+      </label>
+
+      <label className="runner-option">
+        <Checkbox
+          ariaLabel="Stop at the first failure"
+          checked={options.stopOnFailure}
+          onChange={(stopOnFailure) => setOptions({ stopOnFailure })}
+        />
+        <span>Stop at first failure</span>
+      </label>
+
+      <div className="runner-option runner-option-data">
+        {data ? (
+          <>
+            <Table2 size={12} />
+            <span className="runner-data-name" title={describeDataSet(data)}>
+              {data.name}
+            </span>
+            <span className="runner-option-unit">{describeDataSet(data)}</span>
+            <button
+              className="runner-data-clear"
+              aria-label="Remove the data file"
+              onClick={() => setData(null)}
+            >
+              <Trash2 size={11} />
+            </button>
+          </>
+        ) : (
+          <>
+            <Button size="sm" variant="ghost" onClick={() => fileInput.current?.click()}>
+              <Table2 size={11} />
+              Data file…
+            </Button>
+            <span className="runner-option-unit">CSV or JSON — one iteration per row</span>
+          </>
+        )}
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".csv,.json,.tsv,.txt"
+          className="runner-file-input"
+          onChange={(e) => void readFile(e.target.files?.[0])}
+        />
+      </div>
+
+      {error && <p className="runner-data-error">{error}</p>}
+    </div>
   );
 }
 

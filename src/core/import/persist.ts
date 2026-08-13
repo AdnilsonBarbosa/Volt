@@ -111,6 +111,34 @@ export async function persistImport(
       continue;
     }
 
+    // The collection's own variables, before its requests: this is what makes
+    // an imported collection resolve `{{baseUrl}}` the moment it opens, with
+    // nothing selected. A failure here costs the variables, not the import.
+    if (imported.variables && imported.variables.length > 0) {
+      try {
+        const layer = await api.getCollectionVariables(collectionId);
+        await api.setEnvironmentVariables(
+          layer.id,
+          imported.variables.map((variable, index) => ({
+            id: `${layer.id}-${index}`,
+            name: variable.name,
+            value: variable.value,
+            secret: variable.secret,
+            enabled: variable.enabled,
+            sortOrder: index,
+            // Imported values are new, so secrets must actually be written.
+            secretDirty: variable.secret,
+          })),
+        );
+        outcome.variables += imported.variables.length;
+      } catch {
+        outcome.failures.push(
+          `The variables for "${imported.name}" could not be saved. Its requests will show ` +
+            `{{variables}} as missing until they are entered.`,
+        );
+      }
+    }
+
     for (const request of imported.requests) {
       await writeRequest(request, collectionId, null, outcome);
     }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Lock, Plus } from "lucide-react";
 import {
   applyCompletion,
@@ -94,9 +94,33 @@ export function VariableInput({
 
   useLayoutEffect(syncScroll, [value]);
 
+  /**
+   * The pending close from `onBlur`.
+   *
+   * Held so it can be cancelled: a field unmounted inside those 120ms — a tab
+   * closed, a dialog dismissed — otherwise leaves a timer that wakes up and
+   * sets state on a component that is gone.
+   */
+  const closeTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    };
+  }, []);
+
   const closeSuggestions = () => {
     setSuggestions(null);
     setHighlighted(0);
+  };
+
+  /** Closes on blur, but not before a click on a suggestion can land. */
+  const closeSuggestionsSoon = () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      closeSuggestions();
+    }, 120);
   };
 
   /** Recomputes the suggestion list from the caret position. */
@@ -222,10 +246,7 @@ export function VariableInput({
         onKeyDown={handleKeyDown}
         onPaste={onPaste}
         onScroll={syncScroll}
-        onBlur={() => {
-          // Deferred so a click on a suggestion still lands.
-          window.setTimeout(closeSuggestions, 120);
-        }}
+        onBlur={closeSuggestionsSoon}
       />
 
       {suggestions && (suggestions.names.length > 0 || canCreate) && (

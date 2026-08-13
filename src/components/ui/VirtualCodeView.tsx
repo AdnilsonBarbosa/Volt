@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lineStates, tokenizeLine, type CodeLanguage, type LineState } from "../../core/highlight";
 
 /** Must match `--code-line-h` in app.css. */
 export const CODE_LINE_HEIGHT = 19;
@@ -6,9 +7,19 @@ const OVERSCAN = 12;
 
 interface VirtualCodeViewProps {
   text: string;
-  /** Tokenise as JSON. Anything else renders as plain monospace text. */
-  language?: "json" | "text";
+  /** How to colour it. `text` renders as plain monospace. */
+  language?: CodeLanguage;
   wrap?: boolean;
+  /**
+   * Right-click on a token, reported as its character offset in `text`.
+   *
+   * The offset is the token's first character rather than the exact pixel the
+   * pointer was over. That is deliberate: it needs no caret API, behaves the
+   * same in every engine, and a token is the unit a user means anyway.
+   *
+   * Not called in wrapped mode, which renders one `<pre>` with no tokens.
+   */
+  onTokenContextMenu?: (offset: number, event: React.MouseEvent) => void;
 }
 
 /**
@@ -19,12 +30,22 @@ interface VirtualCodeViewProps {
  * Tokens become React elements rather than raw HTML, so response content can
  * never be injected into the document.
  */
-export function VirtualCodeView({ text, language = "text", wrap = false }: VirtualCodeViewProps) {
+export function VirtualCodeView({
+  text,
+  language = "text",
+  wrap = false,
+  onTokenContextMenu,
+}: VirtualCodeViewProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(400);
 
   const lines = useMemo(() => text.split("\n"), [text]);
+
+  // Strings and block comments cross lines, so a line cannot be tokenised
+  // without knowing what the one before it left open. Computed once per
+  // change; JSON and plain text need none of it and pay nothing.
+  const states = useMemo(() => lineStates(lines, language), [lines, language]);
 
   useLayoutEffect(() => {
     const el = scrollerRef.current;
@@ -55,11 +76,35 @@ export function VirtualCodeView({ text, language = "text", wrap = false }: Virtu
 
   const gutterWidth = `${String(lines.length).length + 1}ch`;
 
+  /** Turns a right-click into an offset in `text`. */
+  const handleContextMenu = (event: React.MouseEvent) => {
+    if (!onTokenContextMenu) return;
+
+    const target = event.target as HTMLElement;
+    const lineEl = target.closest<HTMLElement>("[data-line]");
+    if (!lineEl) return;
+
+    const lineIndex = Number(lineEl.dataset.line);
+    if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lines.length) return;
+
+    // Clicking punctuation or indentation lands on no token; the line's start
+    // is still inside the enclosing value, so the menu stays useful.
+    const tokenEl = target.closest<HTMLElement>("[data-off]");
+    const within = tokenEl ? Number(tokenEl.dataset.off) : 0;
+
+    // Line starts are summed on demand — once per click, never per frame.
+    let base = 0;
+    for (let i = 0; i < lineIndex; i += 1) base += lines[i].length + 1;
+
+    onTokenContextMenu(base + within, event);
+  };
+
   return (
     <div
       className="code-view"
       ref={scrollerRef}
       onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+      onContextMenu={handleContextMenu}
     >
       <div className="code-canvas" style={{ height: lines.length * CODE_LINE_HEIGHT }}>
         <div
@@ -67,12 +112,16 @@ export function VirtualCodeView({ text, language = "text", wrap = false }: Virtu
           style={{ transform: `translateY(${first * CODE_LINE_HEIGHT}px)` }}
         >
           {slice.map((line, i) => (
-            <div className="code-line" key={first + i}>
+            <div className="code-line" key={first + i} data-line={first + i}>
               <span className="code-gutter" style={{ width: gutterWidth }}>
                 {first + i + 1}
               </span>
               <span className="code-text">
-                {language === "json" ? <JsonLine text={line} /> : line}
+                <HighlightedLine
+                  text={line}
+                  language={language}
+                  state={states[first + i] ?? null}
+                />
               </span>
             </div>
           ))}
@@ -83,54 +132,44 @@ export function VirtualCodeView({ text, language = "text", wrap = false }: Virtu
 }
 
 /**
- * Line-local JSON tokeniser. Strings are matched whole (escapes included) so a
- * quote inside a value never desynchronises the rest of the line.
+ * One line, painted.
+ *
+ * Tokens become React elements rather than HTML, so nothing in a response or a
+ * generated snippet can be injected into the document.
+ *
+ * `data-off` carries each token's offset within the line. Combined with the
+ * line index it gives an offset into the whole document, which is what
+ * resolves a right-click to a JSON path in the response viewer.
  */
-const JSON_TOKEN =
-  /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
-
-function JsonLine({ text }: { text: string }) {
+function HighlightedLine({
+  text,
+  language,
+  state,
+}: {
+  text: string;
+  language: CodeLanguage;
+  state: LineState;
+}) {
   const parts = useMemo(() => {
+    const { tokens } = tokenizeLine(text, language, state);
+    if (tokens.length === 0) return text;
+
     const out: React.ReactNode[] = [];
-    let lastIndex = 0;
-    let key = 0;
+    let cursor = 0;
 
-    JSON_TOKEN.lastIndex = 0;
-    let match: RegExpExecArray | null;
+    tokens.forEach((token, index) => {
+      if (token.start > cursor) out.push(text.slice(cursor, token.start));
+      out.push(
+        <span className={`jk-${token.kind}`} key={index} data-off={token.start}>
+          {text.slice(token.start, token.end)}
+        </span>,
+      );
+      cursor = token.end;
+    });
 
-    while ((match = JSON_TOKEN.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        out.push(text.slice(lastIndex, match.index));
-      }
-
-      const [full, str, colon, literal, num] = match;
-      if (str !== undefined) {
-        out.push(
-          <span className={colon ? "jk-key" : "jk-str"} key={key++}>
-            {str}
-          </span>,
-        );
-        if (colon) out.push(colon);
-      } else if (literal !== undefined) {
-        out.push(
-          <span className={literal === "null" ? "jk-null" : "jk-bool"} key={key++}>
-            {literal}
-          </span>,
-        );
-      } else if (num !== undefined) {
-        out.push(
-          <span className="jk-num" key={key++}>
-            {num}
-          </span>,
-        );
-      }
-
-      lastIndex = match.index + full.length;
-    }
-
-    if (lastIndex < text.length) out.push(text.slice(lastIndex));
+    if (cursor < text.length) out.push(text.slice(cursor));
     return out;
-  }, [text]);
+  }, [text, language, state]);
 
   return <>{parts}</>;
 }

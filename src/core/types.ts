@@ -4,7 +4,7 @@ export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | 
 
 export const HTTP_METHODS: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
-export type BodyType = "none" | "json" | "text" | "form" | "urlencoded";
+export type BodyType = "none" | "json" | "graphql" | "text" | "form" | "urlencoded";
 
 /**
  * A form row holds either typed text or a file from disk.
@@ -35,16 +35,79 @@ export function fileName(path: string): string {
 
 export interface BodySpec {
   type: BodyType;
+  /** The JSON or text body, and — for a GraphQL body — the query document. */
   raw: string;
   form: KeyValue[];
+  /**
+   * The GraphQL variables document, as JSON text.
+   *
+   * The query shares `raw` with the JSON and text bodies so that switching
+   * between them keeps whatever was typed, and so every path that already
+   * resolves `{{variables}}` in a body covers the query for free. Absent on
+   * everything stored before GraphQL existed.
+   */
+  graphqlVariables?: string;
 }
 
-export type AuthType = "none" | "inherit" | "basic" | "bearer" | "apikey";
+export type AuthType =
+  | "none"
+  | "inherit"
+  | "basic"
+  | "bearer"
+  | "apikey"
+  | "digest"
+  | "oauth2";
 
 export type ApiKeyLocation = "header" | "query";
 
+/** How an OAuth 2.0 token is obtained. Mirrors Rust's `oauth::Grant`. */
+export type OAuth2Grant = "client_credentials" | "password" | "authorization_code";
+
+/** Where the client id and secret go on the token request. */
+export type OAuth2ClientAuth = "body" | "basic";
+
+/**
+ * Everything needed to fetch a token — and nothing that comes back from one.
+ *
+ * The access token itself is deliberately absent: it is fetched, cached and
+ * turned into a header entirely in Rust, so it never enters the webview at all.
+ */
+export interface OAuth2Config {
+  grant: OAuth2Grant;
+  tokenUrl: string;
+  /** Where the browser is sent for the authorization code grant. */
+  authUrl: string;
+  clientId: string;
+  /** Blank in storage when the real value lives in the OS credential vault. */
+  clientSecret: string;
+  scope: string;
+  audience: string;
+  clientAuth: OAuth2ClientAuth;
+  redirectUri: string;
+  pkce: boolean;
+  /** What precedes the token in the header. Empty means whatever the server said. */
+  headerPrefix: string;
+}
+
+export function emptyOAuth2(): OAuth2Config {
+  return {
+    grant: "client_credentials",
+    tokenUrl: "",
+    authUrl: "",
+    clientId: "",
+    clientSecret: "",
+    scope: "",
+    audience: "",
+    clientAuth: "body",
+    redirectUri: "",
+    pkce: true,
+    headerPrefix: "",
+  };
+}
+
 export interface AuthConfig {
   type: AuthType;
+  /** Also the resource owner's username for the OAuth 2.0 password grant. */
   username: string;
   /** Blank in storage when the real value lives in the OS credential vault. */
   password: string;
@@ -52,6 +115,8 @@ export interface AuthConfig {
   apiKeyName: string;
   apiKeyValue: string;
   apiKeyLocation: ApiKeyLocation;
+  /** Present whatever the type is, so switching away and back keeps the form. */
+  oauth2: OAuth2Config;
 }
 
 export function emptyAuth(): AuthConfig {
@@ -63,6 +128,7 @@ export function emptyAuth(): AuthConfig {
     apiKeyName: "",
     apiKeyValue: "",
     apiKeyLocation: "header",
+    oauth2: emptyOAuth2(),
   };
 }
 

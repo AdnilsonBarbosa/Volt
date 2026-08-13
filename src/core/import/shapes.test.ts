@@ -78,7 +78,7 @@ describe("variable declaration shapes", () => {
       variable: [{ key: "tipoDocumentoId", value: 10, type: "number" }],
       item: [{ name: "R", request: { method: "GET", url: "{{baseUrl}}/{{tipoDocumentoId}}" } }],
     });
-    const variable = result.environments[0]?.variables.find((v) => v.name === "tipoDocumentoId");
+    const variable = result.collections[0].variables?.find((v) => v.name === "tipoDocumentoId");
     expect(variable?.value).toBe("10");
   });
 
@@ -88,7 +88,7 @@ describe("variable declaration shapes", () => {
       variable: [{ key: "tipoDocumentoId" }],
       item: [{ name: "R", request: { method: "GET", url: "{{tipoDocumentoId}}" } }],
     });
-    expect(result.environments[0]?.variables[0]).toMatchObject({
+    expect(result.collections[0].variables?.[0]).toMatchObject({
       name: "tipoDocumentoId",
       value: "",
     });
@@ -105,7 +105,7 @@ describe("variable declaration shapes", () => {
         },
       ],
     });
-    const names = result.environments.flatMap((e) => e.variables.map((v) => v.name));
+    const names = result.collections.flatMap((c) => c.variables?.map((v) => v.name) ?? []);
     expect(names).toContain("tipoDocumentoId");
   });
 
@@ -120,7 +120,7 @@ describe("variable declaration shapes", () => {
         },
       ],
     });
-    const names = result.environments.flatMap((e) => e.variables.map((v) => v.name));
+    const names = result.collections.flatMap((c) => c.variables?.map((v) => v.name) ?? []);
     expect(names).toContain("tipoDocumentoId");
   });
 });

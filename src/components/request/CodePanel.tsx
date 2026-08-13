@@ -2,14 +2,22 @@ import { useMemo, useState } from "react";
 import { Copy, Check, Download, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { Button } from "../ui/Button";
 import { VirtualCodeView } from "../ui/VirtualCodeView";
-import { generateCode, generatorGroups, DEFAULT_GENERATOR } from "../../core/codegen";
+import {
+  generateCode,
+  generatorById,
+  generatorGroups,
+  DEFAULT_GENERATOR,
+} from "../../core/codegen";
+import { toLanguage } from "../../core/highlight";
 import type { VariableMode } from "../../core/codegen/normalize";
 import { useActiveEnvironment, useLibraryStore } from "../../store/libraryStore";
 import { notify } from "../../core/notify";
-import type { RequestSpec } from "../../core/types";
+import type { AuthConfig, RequestSpec } from "../../core/types";
 
 interface CodePanelProps {
   request: RequestSpec;
+  /** The collection's authorization, when the request inherits it. */
+  inherited?: AuthConfig | null;
   onClose: () => void;
 }
 
@@ -20,7 +28,7 @@ interface CodePanelProps {
  * so — generated code is pasted into issues and chat windows, and a token that
  * leaves this way is as leaked as one committed to a repository.
  */
-export function CodePanel({ request, onClose }: CodePanelProps) {
+export function CodePanel({ request, inherited = null, onClose }: CodePanelProps) {
   const environment = useActiveEnvironment();
   const hasEnvironment = useLibraryStore((s) => s.environments.length > 0);
 
@@ -30,12 +38,13 @@ export function CodePanel({ request, onClose }: CodePanelProps) {
   const [nonce, setNonce] = useState(0);
 
   const result = useMemo(
-    () => generateCode(request, generatorId, { mode, environment }),
+    () => generateCode(request, generatorId, { mode, environment, inherited }),
     // `nonce` lets Regenerate force a recompute after an edit elsewhere.
-    [request, generatorId, mode, environment, nonce],
+    [request, generatorId, mode, environment, inherited, nonce],
   );
 
   const groups = useMemo(() => generatorGroups(), []);
+  const generator = useMemo(() => generatorById(generatorId), [generatorId]);
 
   const copy = async () => {
     try {
@@ -112,6 +121,20 @@ export function CodePanel({ request, onClose }: CodePanelProps) {
         </div>
       </div>
 
+      {/* Digest is answered against a nonce the server issues, so only a
+          client that performs the exchange itself can express it. cURL can;
+          the rest would silently emit an unauthenticated request. */}
+      {result.request.auth.kind === "digest" && generatorId !== "curl" && (
+        <div className="code-secret-notice">
+          <ShieldAlert size={13} />
+          <span>
+            This request uses Digest authentication, which cannot be written as a header. The
+            snippet below is unauthenticated — use the cURL version, or your library's own digest
+            option.
+          </span>
+        </div>
+      )}
+
       {result.request.containsSecretPlaceholder && (
         <div className="code-secret-notice">
           <ShieldAlert size={13} />
@@ -124,7 +147,9 @@ export function CodePanel({ request, onClose }: CodePanelProps) {
       )}
 
       <div className="code-panel-body">
-        <VirtualCodeView text={result.code} language="text" />
+        {/* The generators have always named their language; until now nothing
+            read it and every snippet came out one colour. */}
+        <VirtualCodeView text={result.code} language={toLanguage(generator?.language)} />
       </div>
 
       <div className="code-panel-actions">

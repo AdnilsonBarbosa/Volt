@@ -8,6 +8,14 @@ interface TabItem {
   dot?: boolean;
   /** Colours the badge red — something in here needs attention. */
   danger?: boolean;
+  /**
+   * Starts a new group, drawn with a rule before it.
+   *
+   * Six tabs in a row read as one undifferentiated list. A rule between the
+   * ones that describe the request and the ones that act on its response says
+   * which is which without a word.
+   */
+  startsGroup?: boolean;
 }
 
 interface TabsProps {
@@ -38,7 +46,9 @@ export function Tabs({ items, activeId, onChange }: TabsProps) {
           role="tab"
           data-tab-id={item.id}
           aria-selected={item.id === activeId}
-          className={`tab ${item.id === activeId ? "tab-active" : ""}`}
+          className={`tab ${item.id === activeId ? "tab-active" : ""} ${
+            item.startsGroup ? "tab-group-start" : ""
+          }`}
           onClick={() => onChange(item.id)}
         >
           <span>{item.label}</span>

@@ -116,6 +116,7 @@ fn to_spec(saved: &SavedRequest) -> RequestSpec {
         body: BodySpec {
             body_type: match saved.body.body_type.as_str() {
                 "json" => BodyType::Json,
+                "graphql" => BodyType::GraphQl,
                 "text" => BodyType::Text,
                 "form" => BodyType::Form,
                 "urlencoded" => BodyType::UrlEncoded,
@@ -135,9 +136,11 @@ fn to_spec(saved: &SavedRequest) -> RequestSpec {
                     })
                     .collect(),
             ),
+            graphql_variables: Some(saved.body.graphql_variables.clone()),
         },
         timeout_ms: Some(saved.settings.timeout_ms),
         follow_redirects: Some(saved.settings.follow_redirects),
+        digest: None,
     }
 }
 
@@ -196,6 +199,7 @@ async fn an_imported_curl_request_executes() {
                         body_type: "json".into(),
                         raw: r#"{"name":"Test"}"#.into(),
                         form: vec![],
+                        graphql_variables: String::new(),
                     },
                     settings: RequestSettings::default(),
                     auth: AuthConfig {
@@ -436,6 +440,7 @@ async fn a_postman_style_template_resolves_on_the_wire() {
                         body_type: "json".into(),
                         raw: r#"{"tipoDocumento":"{{tipoDocumentoId}}"}"#.into(),
                         form: vec![],
+                        graphql_variables: String::new(),
                     },
                     settings: RequestSettings::default(),
                     auth: AuthConfig::default(),

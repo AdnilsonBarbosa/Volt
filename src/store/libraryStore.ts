@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import * as api from "../core/storage";
 import type { Collection, Folder, HistoryEntry, SavedRequest, WorkspaceTree } from "../core/storage";
+import type { AuthConfig } from "../core/types";
 import { describeFailure } from "../core/storage";
 import { notify } from "../core/notify";
+import { chooseFolder } from "../core/files";
 import { buildTree, filterTree, sortChildren, type CollectionNode } from "../core/tree";
 import {
   useAppStore,
@@ -24,6 +26,15 @@ const STATE_KEYS = {
   expanded: "expandedNodes",
   settings: "settings",
 } as const;
+
+/**
+ * Which part of a collection's settings is open.
+ *
+ * Carried so a menu entry can land on the right one. Git lived under a menu
+ * item called "Authorization…", below the auth form, where nobody looking for
+ * it would ever have found it.
+ */
+export type CollectionSection = "auth" | "variables" | "git";
 
 /** Shown in place of a secret's value; never sent back as a real value. */
 export const SECRET_MASK = "••••••••••";
@@ -50,6 +61,32 @@ interface LibraryState {
    * change what is on screen.
    */
   editingEnvironmentId: string | null;
+  /**
+   * The collection whose settings are open in the main area.
+   *
+   * Same arrangement as the environment editor: a collection's authorization is
+   * a form, and the sidebar is the wrong width for one.
+   */
+  editingCollectionId: string | null;
+  /** Which part of the collection's settings to open on. */
+  collectionSection: CollectionSection;
+  /**
+   * The layers under the selected environment.
+   *
+   * Held here so every highlighted `{{variable}}` agrees about what resolves,
+   * and so a value defined on a collection is not reported as missing.
+   */
+  globals: api.Environment | null;
+  /** A collection's own variables, by collection id, loaded when needed. */
+  collectionVariables: Record<string, api.Environment>;
+  loadVariableLayers: (collectionId?: string | null) => Promise<void>;
+  /**
+   * Whether the git screen is showing.
+   *
+   * Not per collection: git works on the one folder every collection is
+   * written into, so it belongs to the workspace and not to any collection.
+   */
+  gitOpen: boolean;
   secretStore: string;
   secretStoreDegraded: boolean;
 
@@ -74,6 +111,13 @@ interface LibraryState {
   deleteWorkspace: (id: string) => Promise<void>;
 
   selectEnvironment: (id: string | null) => void;
+  /**
+   * Picks an environment and remembers it on the open request's collection, so
+   * the rest of that collection opens against the same one.
+   */
+  chooseEnvironment: (id: string | null) => Promise<void>;
+  /** Selects whatever environment a collection works against, if it has one. */
+  applyCollectionEnvironment: (collectionId: string) => void;
   /** Opens the full editor in the main area; null while none is open. */
   openEnvironmentEditor: (id: string) => void;
   closeEnvironmentEditor: () => void;
@@ -90,6 +134,22 @@ interface LibraryState {
   renameCollection: (id: string, name: string) => Promise<void>;
   deleteCollection: (id: string) => Promise<void>;
   duplicateCollection: (id: string) => Promise<void>;
+  /**
+   * Writes a collection out as a folder of files, for a repository.
+   *
+   * Uses the folder the collection is linked to; `choose` forces the picker,
+   * for moving it somewhere else.
+   */
+  exportCollectionToFolder: (id: string, choose?: boolean) => Promise<void>;
+  /** Reads a collection folder back in, as a new collection. */
+  importCollectionFromFolder: () => Promise<void>;
+  /** Opens the collection's settings in the main area; null while none is open. */
+  openCollectionSettings: (id: string, section?: CollectionSection) => void;
+  openGit: () => void;
+  closeGit: () => void;
+  closeCollectionSettings: () => void;
+  /** Replaces the authorization the collection's requests inherit. */
+  saveCollectionAuth: (id: string, auth: AuthConfig) => Promise<boolean>;
 
   createFolder: (collectionId: string, parentFolderId: string | null, name: string) => Promise<void>;
   renameFolder: (id: string, name: string) => Promise<void>;
@@ -150,6 +210,26 @@ async function attempt<T>(action: () => Promise<T>, what: string): Promise<T | n
   }
 }
 
+/**
+ * Runs a command that returns nothing, and says whether it worked.
+ *
+ * A Rust `Result<()>` crosses the IPC boundary as JSON `null` — the very value
+ * [`attempt`] returns when a call *failed*. Reading that null as failure made
+ * every delete skip its own refresh: the row left the database and stayed on
+ * screen, with no error to explain it. Success and failure have to be told
+ * apart by whether the promise threw, not by what it resolved to.
+ */
+async function succeeded(action: () => Promise<unknown>, what: string): Promise<boolean> {
+  try {
+    await action();
+    return true;
+  } catch (error) {
+    const failure = describeFailure(error);
+    notify(`${what}: ${failure.message}`, "error");
+    return false;
+  }
+}
+
 export const useLibraryStore = create<LibraryState>((set, get) => ({
   ready: false,
   storageWarning: null,
@@ -161,6 +241,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   environments: [],
   activeEnvironmentId: null,
   editingEnvironmentId: null,
+  editingCollectionId: null,
+  collectionSection: "auth",
+  gitOpen: false,
+  globals: null,
+  collectionVariables: {},
   secretStore: "",
   secretStoreDegraded: false,
 
@@ -274,7 +359,45 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     persist(STATE_KEYS.environment, id ?? "");
   },
 
-  openEnvironmentEditor: (id) => set({ editingEnvironmentId: id }),
+  chooseEnvironment: async (id) => {
+    get().selectEnvironment(id);
+
+    // Remember it against the collection being worked on. Choosing from the top
+    // bar with nothing open is still just a selection — there is no collection
+    // to attach it to.
+    const app = useAppStore.getState();
+    const collectionId = app.tabs.find((t) => t.id === app.activeTabId)?.saved?.collectionId;
+    if (!collectionId) return;
+
+    const updated = await attempt(
+      () => api.setCollectionEnvironment(collectionId, id),
+      "Could not remember the environment for this collection",
+    );
+    if (!updated) return;
+
+    set((s) => ({
+      tree: {
+        ...s.tree,
+        collections: s.tree.collections.map((c) => (c.id === collectionId ? updated : c)),
+      },
+    }));
+  },
+
+  applyCollectionEnvironment: (collectionId) => {
+    const { tree, environments, activeEnvironmentId } = get();
+    const wanted = tree.collections.find((c) => c.id === collectionId)?.environmentId ?? null;
+
+    // A collection that has never chosen one keeps whatever is already active,
+    // rather than clearing the selection out from under the user.
+    if (!wanted || wanted === activeEnvironmentId) return;
+    // It may have been deleted since it was remembered.
+    if (!environments.some((e) => e.id === wanted)) return;
+
+    get().selectEnvironment(wanted);
+  },
+
+  // Only one thing takes the main area at a time.
+  openEnvironmentEditor: (id) => set({ editingEnvironmentId: id, editingCollectionId: null }),
   closeEnvironmentEditor: () => set({ editingEnvironmentId: null }),
 
   createEnvironment: async (name) => {
@@ -301,8 +424,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   deleteEnvironment: async (id) => {
-    const result = await attempt(() => api.deleteEnvironment(id), "Could not delete environment");
-    if (result === null) return;
+    if (!(await succeeded(() => api.deleteEnvironment(id), "Could not delete environment"))) return;
 
     if (get().activeEnvironmentId === id) get().selectEnvironment(null);
     await get().refreshEnvironments();
@@ -326,8 +448,20 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     );
     if (!saved) return false;
 
-    set((s) => ({ environments: s.environments.map((e) => (e.id === id ? saved : e)) }));
-    notify("Environment saved", "success");
+    // The same call saves an environment or a layer, so whichever holds this
+    // id is the one to refresh. A layer left stale would keep reporting its
+    // variables as missing in every highlighted field.
+    set((s) => ({
+      environments: s.environments.map((e) => (e.id === id ? saved : e)),
+      globals: s.globals?.id === id ? saved : s.globals,
+      collectionVariables: Object.fromEntries(
+        Object.entries(s.collectionVariables).map(([key, layer]) =>
+          layer.id === id ? [key, saved] : [key, layer],
+        ),
+      ),
+    }));
+
+    notify(saved.name === "Globals" ? "Globals saved" : "Variables saved", "success");
     return true;
   },
 
@@ -349,8 +483,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   deleteWorkspace: async (id) => {
-    const result = await attempt(() => api.deleteWorkspace(id), "Could not delete workspace");
-    if (result === null) return;
+    if (!(await succeeded(() => api.deleteWorkspace(id), "Could not delete workspace"))) return;
 
     const remaining = get().workspaces.filter((w) => w.id !== id);
     set({ workspaces: remaining });
@@ -384,9 +517,10 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   deleteCollection: async (id) => {
-    const result = await attempt(() => api.deleteCollection(id), "Could not delete collection");
-    if (result === null) return;
+    if (!(await succeeded(() => api.deleteCollection(id), "Could not delete collection"))) return;
     detachDeletedRequests(get().tree, { collectionId: id });
+    // Its settings would otherwise stay on screen with nothing behind them.
+    if (get().editingCollectionId === id) set({ editingCollectionId: null });
     await get().refreshTree();
     notify("Collection deleted", "success");
   },
@@ -399,6 +533,129 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     if (!copy) return;
     await get().refreshTree();
     notify(`Collection duplicated as “${copy.name}”`, "success");
+  },
+
+  exportCollectionToFolder: async (id, choose = false) => {
+    // Never asked unless it has to be. A collection that already has a folder
+    // uses it; one that does not gets a sensible place under the collections
+    // root, created on the spot. The picker is for saying "somewhere else".
+    const remembered = get().tree.collections.find((c) => c.id === id)?.folderPath ?? "";
+
+    let path: string | null;
+    if (choose) {
+      path = await chooseFolder("Choose a folder for this collection");
+    } else if (remembered !== "") {
+      path = remembered;
+    } else {
+      path = await attempt(
+        () => api.defaultCollectionFolder(id, useSettingsStore.getState().collectionsRoot),
+        "Could not work out where to put this collection",
+      );
+    }
+    if (!path) return;
+
+    const report = await attempt(
+      () => api.exportCollectionFolder(id, path),
+      "Could not write the collection to that folder",
+    );
+    if (!report) return;
+
+    // The collection now carries where it was written.
+    await get().refreshTree();
+
+    notify(
+      `${report.collection} written to ${report.path} — ${report.requests} request${
+        report.requests === 1 ? "" : "s"
+      }, ${report.environments} environment${report.environments === 1 ? "" : "s"}. No credentials were included.`,
+      "success",
+    );
+  },
+
+  importCollectionFromFolder: async () => {
+    const workspaceId = get().activeWorkspaceId;
+    if (!workspaceId) return;
+
+    const path = await chooseFolder("Choose a collection folder");
+    if (!path) return;
+
+    const report = await attempt(
+      () => api.importCollectionFolder(path, workspaceId),
+      "Could not read a collection from that folder",
+    );
+    if (!report) return;
+
+    await get().refreshTree();
+    await get().refreshEnvironments();
+
+    // Warnings first: a partial import that only says "done" is a lie.
+    for (const warning of report.warnings.slice(0, 3)) notify(warning, "warning");
+    notify(
+      `${report.collection} imported — ${report.requests} request${
+        report.requests === 1 ? "" : "s"
+      }. Secret variables came in empty; fill them in for this machine.`,
+      "success",
+    );
+  },
+
+  openCollectionSettings: (id, section = "auth") =>
+    set({
+      editingCollectionId: id,
+      collectionSection: section,
+      editingEnvironmentId: null,
+      gitOpen: false,
+    }),
+  closeCollectionSettings: () => set({ editingCollectionId: null }),
+
+  /**
+   * Reads the layers, best effort.
+   *
+   * A failure leaves whatever was already loaded rather than clearing it:
+   * showing every variable as missing because one read failed would be worse
+   * than showing slightly stale values.
+   */
+  loadVariableLayers: async (collectionId) => {
+    const workspaceId = get().activeWorkspaceId;
+    if (workspaceId) {
+      try {
+        // Only when something came back. Writing an empty answer in would
+        // leave the callers still asking — they load on demand, from an
+        // effect, and an effect that never gets what it asked for re-runs.
+        const globals = await api.getGlobals(workspaceId);
+        if (globals) set({ globals });
+      } catch {
+        /* keep what is there */
+      }
+    }
+    if (collectionId) {
+      try {
+        const layer = await api.getCollectionVariables(collectionId);
+        if (layer) {
+          set((s) => ({ collectionVariables: { ...s.collectionVariables, [collectionId]: layer } }));
+        }
+      } catch {
+        /* keep what is there */
+      }
+    }
+  },
+
+  openGit: () => set({ gitOpen: true, editingCollectionId: null, editingEnvironmentId: null }),
+  closeGit: () => set({ gitOpen: false }),
+
+  saveCollectionAuth: async (id, auth) => {
+    const updated = await attempt(
+      () => api.setCollectionAuth(id, auth),
+      "Could not save the collection's authorization",
+    );
+    if (!updated) return false;
+
+    set((s) => ({
+      tree: {
+        ...s.tree,
+        collections: s.tree.collections.map((c) => (c.id === id ? updated : c)),
+      },
+    }));
+    notify("Authorization saved", "success");
+    return true;
   },
 
   createFolder: async (collectionId, parentFolderId, name) => {
@@ -419,8 +676,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   deleteFolder: async (id) => {
-    const result = await attempt(() => api.deleteFolder(id), "Could not delete folder");
-    if (result === null) return;
+    if (!(await succeeded(() => api.deleteFolder(id), "Could not delete folder"))) return;
     detachDeletedRequests(get().tree, { folderId: id });
     await get().refreshTree();
     notify("Folder deleted", "success");
@@ -497,6 +753,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
     useAppStore.getState().openSavedRequest(saved);
     set({ selectedNodeId: saved.id });
+    get().applyCollectionEnvironment(collectionId);
     persistOpenTabs();
   },
 
@@ -505,6 +762,9 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     if (!saved) return;
     useAppStore.getState().openSavedRequest(saved);
     set({ selectedNodeId: id });
+    // The environment follows the work: opening a request switches to the one
+    // its collection uses, so it never has to be chosen at the top by hand.
+    get().applyCollectionEnvironment(saved.collectionId);
     persistOpenTabs();
   },
 
@@ -516,8 +776,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   deleteRequest: async (id) => {
-    const result = await attempt(() => api.deleteRequest(id), "Could not delete request");
-    if (result === null) return;
+    if (!(await succeeded(() => api.deleteRequest(id), "Could not delete request"))) return;
     useAppStore.getState().detachSavedRequest(id);
     await get().refreshTree();
     persistOpenTabs();
@@ -583,9 +842,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
           ? api.reorderFolders
           : api.reorderRequests;
 
-    // These commands resolve to undefined, so a null result — not a falsy one —
-    // is what signals failure.
-    if ((await attempt(() => call(ids), "Could not reorder")) === null) return;
+    if (!(await succeeded(() => call(ids), "Could not reorder"))) return;
     await get().refreshTree();
   },
 
@@ -637,8 +894,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   },
 
   deleteHistoryEntry: async (id) => {
-    const result = await attempt(() => api.deleteHistoryEntry(id), "Could not delete entry");
-    if (result === null) return;
+    if (!(await succeeded(() => api.deleteHistoryEntry(id), "Could not delete entry"))) return;
     set((s) => ({ history: s.history.filter((e) => e.id !== id) }));
   },
 
@@ -747,6 +1003,28 @@ async function restoreOpenTabs(state: Record<string, string>) {
   const active = tabs.find((t) => t.saved?.requestId === activeRequestId) ?? tabs[0];
   useAppStore.getState().setTabs(tabs, active.id);
 }
+
+/**
+ * Keeps the environment pointed at whatever the active tab belongs to.
+ *
+ * Applying it inside `openRequest` alone covered only the first open. Every
+ * other way the front tab changes — clicking between tabs already open,
+ * closing one, and rebuilding them all at launch — left the picker showing the
+ * environment from whatever was open before, which is the state a user reads
+ * as "it did not pick anything up".
+ *
+ * Subscribing is what makes this one rule instead of a call to remember at
+ * each of those sites.
+ */
+useAppStore.subscribe((state, previous) => {
+  if (state.activeTabId === previous.activeTabId) return;
+
+  const collectionId = state.tabs.find((t) => t.id === state.activeTabId)?.saved?.collectionId;
+  // An unsaved tab belongs to no collection, so there is nothing to follow.
+  if (!collectionId) return;
+
+  useLibraryStore.getState().applyCollectionEnvironment(collectionId);
+});
 
 let lastPersistedTabs = "";
 

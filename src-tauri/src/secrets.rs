@@ -42,6 +42,15 @@ pub enum SecretRef {
     },
     /// A credential typed directly into a request's Authorization tab.
     RequestAuth { request_id: String, field: String },
+    /// A credential typed into a collection's Authorization tab, shared by
+    /// every request in it that inherits.
+    CollectionAuth {
+        collection_id: String,
+        field: String,
+    },
+    /// An application-wide network credential — today, the proxy password.
+    /// There is only ever one of each, so the field name is the whole key.
+    Network { field: String },
 }
 
 impl SecretRef {
@@ -54,6 +63,11 @@ impl SecretRef {
             SecretRef::RequestAuth { request_id, field } => {
                 format!("auth:{request_id}:{field}")
             }
+            SecretRef::CollectionAuth {
+                collection_id,
+                field,
+            } => format!("collauth:{collection_id}:{field}"),
+            SecretRef::Network { field } => format!("network:{field}"),
         }
     }
 }
@@ -149,6 +163,60 @@ impl SecretBackend for MemoryBackend {
 }
 
 // ---------------------------------------------------------------------------
+// Long values
+// ---------------------------------------------------------------------------
+
+/// How much of a value goes in one vault entry, in UTF-16 code units.
+///
+/// Windows Credential Manager refuses a blob over 2560 bytes of UTF-16 — 1280
+/// code units — and a real access token goes past that easily. The whole point
+/// of this store is to hold exactly those tokens, so a value that does not fit
+/// is split rather than rejected.
+///
+/// Deliberately under the ceiling: the limit is a platform detail that differs
+/// per vault, and one extra piece costs nothing next to a token that refuses to
+/// save.
+const CHUNK_UNITS: usize = 1000;
+
+/// Stands in for a value kept in pieces, followed by how many. The leading
+/// control character cannot begin a credential anybody typed.
+const CHUNK_MARKER: &str = "\u{1}volt-chunks:";
+
+fn chunk_key(key: &str, index: usize) -> String {
+    format!("{key}#{index}")
+}
+
+/// Reads a marker, or `None` for an ordinary value — including every value
+/// stored before this existed.
+fn chunk_count(raw: &str) -> Option<usize> {
+    raw.strip_prefix(CHUNK_MARKER)?.parse().ok()
+}
+
+/// Splits on character boundaries, measured in UTF-16 units because that is
+/// what the platform counts. A character is never cut in half, so each piece
+/// is valid text on its own and the join is exact.
+fn split_chunks(value: &str) -> Vec<String> {
+    let mut chunks = Vec::new();
+    let mut current = String::new();
+    let mut units = 0usize;
+
+    for ch in value.chars() {
+        let width = ch.len_utf16();
+        if units + width > CHUNK_UNITS && !current.is_empty() {
+            chunks.push(std::mem::take(&mut current));
+            units = 0;
+        }
+        current.push(ch);
+        units += width;
+    }
+
+    if !current.is_empty() || chunks.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
+
+// ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
 
@@ -218,21 +286,86 @@ impl SecretStore {
         self.degraded
     }
 
+    /// Reassembles a value that was stored in pieces; a plain one comes back
+    /// as it went in.
     pub fn get(&self, reference: &SecretRef) -> Result<Option<String>, SecretError> {
-        self.backend.get(&reference.key())
+        let key = reference.key();
+        let Some(raw) = self.backend.get(&key)? else {
+            return Ok(None);
+        };
+
+        let Some(count) = chunk_count(&raw) else {
+            return Ok(Some(raw));
+        };
+
+        let mut value = String::new();
+        for index in 0..count {
+            match self.backend.get(&chunk_key(&key, index))? {
+                Some(chunk) => value.push_str(&chunk),
+                // Half a token is not a token. Report nothing rather than
+                // something that will fail on the wire with no explanation.
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(value))
     }
 
     /// Stores a value, or removes the entry when the value is empty — an empty
     /// secret is the absence of one, not a credential worth keeping.
+    ///
+    /// A value too long for one vault entry is split across several. That is
+    /// not a rare case: Windows caps a credential at 2560 bytes of UTF-16, and
+    /// the access tokens this store exists to hold routinely exceed it.
     pub fn set(&self, reference: &SecretRef, value: &str) -> Result<(), SecretError> {
         if value.is_empty() {
-            return self.backend.delete(&reference.key());
+            return self.delete(reference);
         }
-        self.backend.set(&reference.key(), value)
+
+        let key = reference.key();
+        let previous = self.stored_chunk_count(&key);
+        let chunks = split_chunks(value);
+        // A value that reads like a marker is stored in pieces whatever its
+        // length, so it can never be mistaken for one when read back.
+        let in_pieces = chunks.len() > 1 || chunk_count(value).is_some();
+
+        if in_pieces {
+            // Pieces first, marker last: a write cut short then leaves the old
+            // marker pointing at pieces that no longer agree, and `get` reports
+            // nothing — rather than a value spliced from two different tokens.
+            for (index, chunk) in chunks.iter().enumerate() {
+                self.backend.set(&chunk_key(&key, index), chunk)?;
+            }
+            self.backend
+                .set(&key, &format!("{CHUNK_MARKER}{}", chunks.len()))?;
+        } else {
+            self.backend.set(&key, value)?;
+        }
+
+        // Pieces a now-shorter value no longer uses.
+        let kept = if in_pieces { chunks.len() } else { 0 };
+        for index in kept..previous {
+            let _ = self.backend.delete(&chunk_key(&key, index));
+        }
+        Ok(())
     }
 
     pub fn delete(&self, reference: &SecretRef) -> Result<(), SecretError> {
-        self.backend.delete(&reference.key())
+        let key = reference.key();
+        for index in 0..self.stored_chunk_count(&key) {
+            let _ = self.backend.delete(&chunk_key(&key, index));
+        }
+        self.backend.delete(&key)
+    }
+
+    /// How many pieces the stored value occupies; zero when it is a plain one
+    /// or absent. A vault that cannot be read is treated as empty — this only
+    /// decides what to clean up, and `set` will fail on its own if the vault
+    /// is truly unavailable.
+    fn stored_chunk_count(&self, key: &str) -> usize {
+        match self.backend.get(key) {
+            Ok(Some(raw)) => chunk_count(&raw).unwrap_or(0),
+            _ => 0,
+        }
     }
 
     /// Removes every secret belonging to an environment that is being deleted.
@@ -255,6 +388,19 @@ impl SecretStore {
         for field in crate::auth::SECRET_FIELDS {
             let reference = SecretRef::RequestAuth {
                 request_id: request_id.to_string(),
+                field: (*field).to_string(),
+            };
+            if let Err(e) = self.delete(&reference) {
+                crate::log_warn!("secrets", "could not remove a stored secret: {e}");
+            }
+        }
+    }
+
+    /// Removes every secret belonging to a collection that is being deleted.
+    pub fn delete_collection_auth(&self, collection_id: &str) {
+        for field in crate::auth::SECRET_FIELDS {
+            let reference = SecretRef::CollectionAuth {
+                collection_id: collection_id.to_string(),
                 field: (*field).to_string(),
             };
             if let Err(e) = self.delete(&reference) {
@@ -335,5 +481,158 @@ mod tests {
         };
         assert_eq!(store.get(&reference).unwrap(), None);
         assert!(store.delete(&reference).is_ok());
+    }
+
+    // -----------------------------------------------------------------------
+    // Values too long for one vault entry
+    // -----------------------------------------------------------------------
+
+    /// What Windows actually does: refuse a credential over 2560 bytes of
+    /// UTF-16. The in-memory backend has no limit, so without this the tests
+    /// below would pass whether or not anything was split.
+    struct LimitedBackend {
+        inner: MemoryBackend,
+    }
+
+    /// The platform's ceiling, in UTF-16 code units.
+    const WINDOWS_LIMIT: usize = 1280;
+
+    impl SecretBackend for LimitedBackend {
+        fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+            self.inner.get(key)
+        }
+
+        fn set(&self, key: &str, value: &str) -> Result<(), SecretError> {
+            if value.encode_utf16().count() > WINDOWS_LIMIT {
+                return Err(SecretError::Backend(
+                    "Attribute 'password encoded as UTF-16' is longer than platform limit"
+                        .into(),
+                ));
+            }
+            self.inner.set(key, value)
+        }
+
+        fn delete(&self, key: &str) -> Result<(), SecretError> {
+            self.inner.delete(key)
+        }
+
+        fn describe(&self) -> &'static str {
+            "limited (test)"
+        }
+    }
+
+    fn limited() -> SecretStore {
+        SecretStore {
+            backend: Box::new(LimitedBackend {
+                inner: MemoryBackend::default(),
+            }),
+            degraded: false,
+        }
+    }
+
+    fn token(reference: &str) -> SecretRef {
+        SecretRef::EnvironmentVariable {
+            environment_id: "e1".into(),
+            name: reference.into(),
+        }
+    }
+
+    /// A JWT-shaped value comfortably past the platform limit.
+    fn long_value(units: usize) -> String {
+        "eyJhbGciOiJIUzI1NiJ9."
+            .chars()
+            .cycle()
+            .take(units)
+            .collect()
+    }
+
+    #[test]
+    fn a_token_longer_than_the_platform_limit_is_stored_and_read_back() {
+        // The failure this exists for: a real access token would not save at
+        // all, and the error arrived after the value had already been captured
+        // into the session — so it looked saved and was not.
+        let store = limited();
+        let value = long_value(5000);
+
+        store.set(&token("access"), &value).unwrap();
+        assert_eq!(store.get(&token("access")).unwrap().as_deref(), Some(value.as_str()));
+    }
+
+    #[test]
+    fn a_value_that_fits_is_still_stored_whole() {
+        // One entry per secret for the ordinary case: pieces are a cost paid
+        // only by the values that need them.
+        let store = limited();
+        store.set(&token("short"), "s3cret").unwrap();
+
+        assert_eq!(store.backend.get("env:e1:short").unwrap().as_deref(), Some("s3cret"));
+        assert_eq!(store.backend.get("env:e1:short#0").unwrap(), None);
+    }
+
+    #[test]
+    fn shortening_a_long_value_leaves_no_pieces_behind() {
+        let store = limited();
+        store.set(&token("access"), &long_value(5000)).unwrap();
+        store.set(&token("access"), "now-short").unwrap();
+
+        assert_eq!(store.get(&token("access")).unwrap().as_deref(), Some("now-short"));
+        assert_eq!(
+            store.backend.get("env:e1:access#0").unwrap(),
+            None,
+            "a piece nothing points at is a credential left in the vault"
+        );
+    }
+
+    #[test]
+    fn deleting_a_long_value_removes_every_piece() {
+        let store = limited();
+        store.set(&token("access"), &long_value(5000)).unwrap();
+        store.delete(&token("access")).unwrap();
+
+        assert_eq!(store.get(&token("access")).unwrap(), None);
+        assert_eq!(store.backend.get("env:e1:access#0").unwrap(), None);
+        assert_eq!(store.backend.get("env:e1:access#1").unwrap(), None);
+    }
+
+    #[test]
+    fn a_piece_that_went_missing_reports_nothing_rather_than_half_a_token() {
+        let store = limited();
+        store.set(&token("access"), &long_value(5000)).unwrap();
+        store.backend.delete("env:e1:access#1").unwrap();
+
+        assert_eq!(store.get(&token("access")).unwrap(), None);
+    }
+
+    #[test]
+    fn a_value_stored_before_splitting_existed_still_reads_back() {
+        let store = limited();
+        store.backend.set("env:e1:legacy", "written-by-an-older-build").unwrap();
+
+        assert_eq!(
+            store.get(&token("legacy")).unwrap().as_deref(),
+            Some("written-by-an-older-build")
+        );
+    }
+
+    #[test]
+    fn a_value_that_looks_like_a_marker_survives_the_round_trip() {
+        let store = limited();
+        let value = format!("{CHUNK_MARKER}9");
+
+        store.set(&token("odd"), &value).unwrap();
+        assert_eq!(store.get(&token("odd")).unwrap().as_deref(), Some(value.as_str()));
+    }
+
+    #[test]
+    fn splitting_never_cuts_a_character_in_half() {
+        // Measured in UTF-16 units because that is what the platform counts,
+        // but split on characters — an emoji is two units and one character.
+        let value: String = "🔐é".chars().cycle().take(4000).collect();
+        let joined: String = split_chunks(&value).concat();
+
+        assert_eq!(joined, value);
+        for chunk in split_chunks(&value) {
+            assert!(chunk.encode_utf16().count() <= CHUNK_UNITS);
+        }
     }
 }

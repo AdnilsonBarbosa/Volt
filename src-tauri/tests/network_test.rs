@@ -21,9 +21,11 @@ fn spec(method: &str, url: &str) -> RequestSpec {
             body_type: BodyType::None,
             raw: None,
             form: None,
+            graphql_variables: None,
         },
         timeout_ms: Some(20_000),
         follow_redirects: Some(true),
+        digest: None,
     }
 }
 
@@ -68,6 +70,7 @@ async fn https_post_json_round_trips() {
         body_type: BodyType::Json,
         raw: Some(r#"{"name":"volt","phase":1}"#.into()),
         form: None,
+        graphql_variables: None,
     };
 
     let res = engine.execute(req).await;

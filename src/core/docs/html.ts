@@ -113,6 +113,11 @@ function section(request: DocRequest): string {
     } else if (request.body.text) {
       parts.push(`<pre><code>${escape(request.body.text)}</code></pre>`);
     }
+    if (request.body.variables) {
+      parts.push(
+        `<p class="label">Variables</p><pre><code>${escape(request.body.variables)}</code></pre>`,
+      );
+    }
   }
 
   if (request.expectations.length > 0) {

@@ -183,6 +183,35 @@
   color: var(--text-faint);
 }
 
+/* Hidden until the row is hovered or the button itself has focus: a gear on
+   every collection turns the panel into a column of icons, and a control that
+   only appears on hover would otherwise be unreachable from the keyboard. */
+.tree-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: var(--radius-xs);
+  color: var(--text-faint);
+  opacity: 0;
+  transition:
+    opacity var(--motion-fast) var(--ease),
+    background var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.tree-row:hover .tree-row-action,
+.tree-row-action:focus-visible {
+  opacity: 1;
+}
+
+.tree-row-action:hover {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
 .tree-inline-action {
   color: var(--accent-text);
   font-size: var(--text-xs);

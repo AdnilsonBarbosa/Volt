@@ -169,7 +169,10 @@ fn migrations_do_not_run_twice_when_two_instances_start_together() {
     drop(db);
     remove_db(&path);
 
-    assert!(version_a.is_ok() && version_b.is_ok(), "one instance failed to open");
+    assert!(
+        version_a.is_ok() && version_b.is_ok(),
+        "one instance failed to open: {version_a:?} / {version_b:?}"
+    );
     assert_eq!(integrity, "ok");
     assert_eq!(
         applied as i32,

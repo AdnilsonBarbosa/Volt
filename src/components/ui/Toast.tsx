@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback, useEffect, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
 import { setNotifier } from "../../core/notify";
 
 export interface Toast {
@@ -17,6 +17,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const timers = useRef(new Set<number>());
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -26,10 +27,24 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     (message: string, kind: Toast["kind"] = "info") => {
       const id = Math.random().toString(36).slice(2);
       setToasts((prev) => [...prev.slice(-3), { id, message, kind }]);
-      window.setTimeout(() => dismiss(id), 3200);
+
+      const timer = window.setTimeout(() => {
+        timers.current.delete(timer);
+        dismiss(id);
+      }, 3200);
+      timers.current.add(timer);
     },
     [dismiss],
   );
+
+  // A toast outliving its provider is a timer firing into a torn-down tree.
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending) window.clearTimeout(timer);
+      pending.clear();
+    };
+  }, []);
 
   // Lets the stores raise toasts without importing React.
   useEffect(() => {

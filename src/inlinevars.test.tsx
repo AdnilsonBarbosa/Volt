@@ -18,6 +18,10 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 let environments: Environment[] = [];
 let savedTo: { id: string; variables: EnvironmentVariable[] } | null = null;
 
+/** The layers, which are rows of the same shape but never in the list. */
+let globals: Environment | null = null;
+let collectionLayers: Record<string, Environment> = {};
+
 const variable = (
   name: string,
   value: string,
@@ -69,6 +73,24 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
       return { collections: [], folders: [], requests: [] };
     case "list_environments":
       return environments;
+
+    case "get_globals": {
+      if (!globals) {
+        globals = environment([], "Globals");
+        globals.id = "layer-globals";
+      }
+      return globals;
+    }
+    case "get_collection_variables": {
+      const id = args.collectionId as string;
+      if (!collectionLayers[id]) {
+        const layer = environment([], "Collection variables");
+        layer.id = `layer-${id}`;
+        collectionLayers[id] = layer;
+      }
+      return collectionLayers[id];
+    }
+
     case "create_environment": {
       const created = environment([], args.name as string);
       created.id = "env-new";
@@ -77,8 +99,13 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
     }
     case "set_environment_variables": {
       savedTo = { id: args.id as string, variables: args.variables as EnvironmentVariable[] };
+      // One command saves an environment or a layer, whichever holds the id.
+      const existing =
+        environments.find((e) => e.id === args.id) ??
+        (globals?.id === args.id ? globals : null) ??
+        Object.values(collectionLayers).find((l) => l.id === args.id)!;
       const updated = {
-        ...environments.find((e) => e.id === args.id)!,
+        ...existing,
         variables: (args.variables as EnvironmentVariable[]).map((v) => ({
           ...v,
           // Secrets come back blank: the value lives in the OS vault.
@@ -87,14 +114,26 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
         updatedAt: Date.now(),
       };
       environments = environments.map((e) => (e.id === args.id ? updated : e));
+      if (globals?.id === args.id) globals = updated;
+      for (const [key, layer] of Object.entries(collectionLayers)) {
+        if (layer.id === args.id) collectionLayers[key] = updated;
+      }
       return updated;
     }
     case "preview_variables": {
       const text = args.text as string;
       const unresolved: string[] = [];
-      const active = environments.find((e) => e.id === args.environmentId);
+      // The same layers the backend stacks, in the same order: the environment
+      // wins, then the collection, then the globals.
+      const layers = [
+        environments.find((e) => e.id === args.environmentId),
+        collectionLayers[args.collectionId as string],
+        args.workspaceId ? globals : null,
+      ];
       const resolved = text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (whole, name: string) => {
-        const found = active?.variables.find((v) => v.name === name && v.enabled);
+        const found = layers
+          .flatMap((layer) => layer?.variables ?? [])
+          .find((v) => v.name === name && v.enabled);
         if (!found) {
           unresolved.push(name);
           return whole;
@@ -113,6 +152,8 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
 beforeEach(() => {
   environments = [];
   savedTo = null;
+  globals = null;
+  collectionLayers = {};
 
   invoke.mockReset();
   invoke.mockImplementation((cmd: string, args: Record<string, unknown>) =>
@@ -129,6 +170,8 @@ beforeEach(() => {
     environments: [],
     activeEnvironmentId: null,
     editingEnvironmentId: null,
+    globals: null,
+    collectionVariables: {},
     secretStore: "",
     secretStoreDegraded: false,
     databasePath: null,
@@ -335,6 +378,102 @@ describe("editing from the popover", () => {
     await user.click(within(popover).getByRole("button", { name: /create variable/i }));
 
     await waitFor(() => expect(chip("tipoDocumentoId").className).toContain("vchip-resolved"));
+  });
+
+  /**
+   * The layers as destinations.
+   *
+   * Offering only the environments meant that defining a variable started by
+   * creating or selecting one — the exact step the layers exist to remove.
+   */
+  it("defines a variable with no environment selected at all", async () => {
+    const user = await boot();
+    await openWithUrl(user, "{{baseUrl}}/pedido");
+
+    expect(useLibraryStore.getState().activeEnvironmentId).toBeNull();
+
+    await user.click(chip("baseUrl"));
+    const popover = await screen.findByRole("dialog");
+
+    const where = await within(popover).findByRole("combobox");
+    await waitFor(() =>
+      expect(within(where).getByRole("option", { name: /globals/i })).toBeTruthy(),
+    );
+
+    await user.type(within(popover).getByRole("textbox"), "https://a.dev");
+    await user.click(within(popover).getByRole("button", { name: /create variable/i }));
+
+    await waitFor(() => expect(savedTo).not.toBeNull());
+    expect(savedTo?.id).toBe("layer-globals");
+    expect(savedTo?.variables.find((v) => v.name === "baseUrl")?.value).toBe("https://a.dev");
+    // And no environment was invented behind the user's back.
+    expect(useLibraryStore.getState().environments).toEqual([]);
+  });
+
+  it("resolves right away, still with nothing selected", async () => {
+    const user = await boot();
+    await openWithUrl(user, "{{baseUrl}}/pedido");
+
+    await user.click(chip("baseUrl"));
+    const popover = await screen.findByRole("dialog");
+    await within(popover).findByRole("combobox");
+    await user.type(within(popover).getByRole("textbox"), "https://a.dev");
+    await user.click(within(popover).getByRole("button", { name: /create variable/i }));
+
+    await waitFor(() => expect(chip("baseUrl").className).toContain("vchip-resolved"));
+    expect(useLibraryStore.getState().activeEnvironmentId).toBeNull();
+  });
+
+  it("puts it on the collection when the request belongs to one", async () => {
+    environments = [environment([])];
+    const user = await boot();
+    await openWithUrl(user, "{{baseUrl}}/pedido");
+
+    // The tab now belongs to a collection, as a saved request does.
+    const tab = useAppStore.getState().tabs[0];
+    useAppStore.getState().replaceTabRequest(tab.id, tab.request, {
+      requestId: "req-1",
+      collectionId: "col-1",
+      folderId: null,
+    });
+
+    await user.click(chip("baseUrl"));
+    const popover = await screen.findByRole("dialog");
+
+    const where = await within(popover).findByRole("combobox");
+    await waitFor(() =>
+      expect(within(where).getByRole("option", { name: /this collection/i })).toBeTruthy(),
+    );
+    // The collection is the default: a `baseUrl` on a collection's request is
+    // the case this whole arrangement was built for.
+    expect((where as HTMLSelectElement).value).toBe("layer-col-1");
+
+    await user.type(within(popover).getByRole("textbox"), "https://a.dev");
+    await user.click(within(popover).getByRole("button", { name: /create variable/i }));
+
+    await waitFor(() => expect(savedTo).not.toBeNull());
+    expect(savedTo?.id).toBe("layer-col-1");
+  });
+
+  it("edits a variable where it already is, rather than moving it", async () => {
+    environments = [environment([variable("baseUrl", "http://localhost")])];
+    const user = await boot();
+    await openWithUrl(user, "{{baseUrl}}/pedido");
+
+    const tab = useAppStore.getState().tabs[0];
+    useAppStore.getState().replaceTabRequest(tab.id, tab.request, {
+      requestId: "req-1",
+      collectionId: "col-1",
+      folderId: null,
+    });
+
+    await user.click(chip("baseUrl"));
+    const popover = await screen.findByRole("dialog");
+    const where = await within(popover).findByRole("combobox");
+
+    // It lives in the environment, so that is what is offered — moving it to
+    // the collection would leave the environment's copy shadowing the new one.
+    expect((where as HTMLSelectElement).value).toBe("env-1");
   });
 
   it("never puts a secret's value into the form", async () => {

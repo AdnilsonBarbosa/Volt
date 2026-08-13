@@ -48,12 +48,24 @@ the import report says plainly that anything newer was not imported.
 
 * `url` is stored **unresolved**. `{{variables}}` stay as written — a resolved
   URL can carry a token in a query string, and this file is meant to be shared.
-* `body.type` is one of `none`, `json`, `text`, `form`, `urlencoded`. Both `raw`
-  and `form` are always present, so switching a body back to JSON does not lose
-  what was typed.
-* `auth.type` is one of `none`, `inherit`, `basic`, `bearer`, `apikey`. A
-  request with `none` means exactly that; it does not inherit anything on
-  re-import.
+* `body.raw` is stored unresolved too, which means a JSON body routinely is
+  **not valid JSON**: `{"idEntrevista": {{idEntrevista}}}` is the normal shape
+  of a request, not a mistake. The editor validates it as it will be once
+  resolved (see `core/variables/jsonWithVariables`), and Rust substitutes
+  immediately before sending.
+* `body.type` is one of `none`, `json`, `graphql`, `text`, `form`,
+  `urlencoded`. Every half is always present, so switching a body back to JSON
+  does not lose what was typed.
+* A **GraphQL** body keeps the query in `raw` and the variables document in
+  `graphqlVariables`, as two pieces of text. They are joined into one JSON
+  payload in Rust immediately before sending, never here.
+* `auth.type` is one of `none`, `inherit`, `basic`, `bearer`, `apikey`,
+  `digest`, `oauth2`. A request with `none` means exactly that; it does not
+  inherit anything on re-import.
+* An **OAuth 2.0** config travels under `auth.oauth2` — the grant, the token
+  URL, the client id, the scope. The access token does not: it is fetched in
+  Rust at send time and never enters a file. `clientSecret` is blank for the
+  same reason every other credential is.
 * Row ids are written but ignored on import — new ones are generated, so
   importing the same file twice cannot collide.
 
@@ -117,6 +129,14 @@ bring over. As of today the format itself has no place for:
 * arbitrary scripts (Volt has declarative assertions and captures instead)
 * file uploads (unsupported throughout)
 * workspace or history data — this is one collection, not the whole database
+
+## The other way to write a collection down
+
+This format is one file, for a backup or a hand-off. A collection can also be
+written as a **folder of files** designed to live in a git repository — see
+[collection-folder.md](collection-folder.md). Same rules about credentials;
+different shape, because a repository wants one file per request and a diff
+that reads.
 
 ## Other formats
 

@@ -26,6 +26,8 @@ class Backend {
   folders: Row[] = [];
   requests: Row[] = [];
   environments: Row[] = [];
+  /** The collection layers, by collection id. Never in `environments`. */
+  collectionLayers: Record<string, Row> = {};
   private counter = 0;
 
   id(prefix: string) {
@@ -120,10 +122,26 @@ class Backend {
         this.environments.push(created);
         return created;
       }
+      case "get_collection_variables": {
+        const collectionId = args.collectionId as string;
+        this.collectionLayers[collectionId] ??= {
+          id: `layer-${collectionId}`,
+          workspaceId: "ws-1",
+          name: "Collection variables",
+          sortOrder: 0,
+          createdAt: 0,
+          updatedAt: 0,
+          variables: [],
+        };
+        return this.collectionLayers[collectionId];
+      }
       case "set_environment_variables": {
-        const env = this.environments.find((e) => e.id === args.id)!;
-        env.variables = args.variables;
-        return env;
+        // One command saves an environment or a layer, whichever holds the id.
+        const row =
+          this.environments.find((e) => e.id === args.id) ??
+          Object.values(this.collectionLayers).find((l) => l.id === args.id)!;
+        row.variables = args.variables;
+        return row;
       }
 
       case "list_history":
@@ -305,8 +323,11 @@ describe("importing", () => {
     expect(nested.folderId).toBe(backend.folders[0].id);
     expect(root.folderId).toBeNull();
 
-    // Collection variables become an environment.
-    expect(backend.environments).toHaveLength(1);
+    // The collection's variables go onto the collection, not into an
+    // environment somebody would then have to select.
+    expect(backend.environments).toHaveLength(0);
+    const layer = backend.collectionLayers[backend.collections[0].id as string];
+    expect((layer.variables as { name: string }[]).length).toBeGreaterThan(0);
   });
 
   it("writes a cURL command as a single request with its auth", async () => {
@@ -334,7 +355,8 @@ describe("importing", () => {
     await waitFor(() => expect(backend.requests).toHaveLength(1));
 
     expect(backend.requests[0].url).toBe("{{baseUrl}}/items");
-    const variables = backend.environments[0].variables as { name: string; value: string }[];
+    const layer = backend.collectionLayers[backend.collections[0].id as string];
+    const variables = layer.variables as { name: string; value: string }[];
     expect(variables[0]).toMatchObject({
       name: "baseUrl",
       value: "https://items.example.com",

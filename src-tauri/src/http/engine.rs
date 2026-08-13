@@ -43,9 +43,23 @@ impl CancelRegistry {
     }
 }
 
+/// The two clients a send may need, always built from the same settings.
+///
+/// They are replaced as a pair: a proxy that applied to one and not the other
+/// would make "follow redirects" quietly change which network a request took.
+struct Clients {
+    follow: reqwest::Client,
+    no_redirect: reqwest::Client,
+}
+
 pub struct Engine {
-    client: reqwest::Client,
-    client_no_redirect: reqwest::Client,
+    /// Behind a lock because network settings can change while the app runs,
+    /// and a proxy or a client certificate can only be applied by building a
+    /// new client.
+    clients: std::sync::RwLock<Clients>,
+    /// Shared by both clients, so a session survives a redirect setting being
+    /// toggled mid-session.
+    pub cookies: std::sync::Arc<crate::http::cookies::Jar>,
     pub cancels: CancelRegistry,
     /// Bytes of recent binary responses, for the preview and for Save As.
     pub bodies: crate::http::bodies::BodyStore,
@@ -397,33 +411,80 @@ fn canceled_result(spec: &RequestSpec) -> HttpResult {
     )
 }
 
+/// Builds one client from the network settings.
+fn build_client(
+    config: &crate::http::network::NetworkConfig,
+    cookies: std::sync::Arc<crate::http::cookies::Jar>,
+    follow_redirects: bool,
+) -> Result<reqwest::Client, String> {
+    let mut builder = reqwest::Client::builder()
+        .gzip(true)
+        .brotli(true)
+        .cookie_provider(cookies)
+        .http2_adaptive_window(true)
+        .user_agent(concat!("Volt/", env!("CARGO_PKG_VERSION")));
+
+    if !follow_redirects {
+        builder = builder.redirect(Policy::none());
+    }
+
+    crate::http::network::apply(builder, config)?
+        .build()
+        .map_err(|e| format!("The HTTP client could not be built: {e}"))
+}
+
 impl Engine {
     pub fn new() -> Self {
-        let builder = reqwest::Client::builder()
-            .gzip(true)
-            .brotli(true)
-            .cookie_store(true)
-            .http2_adaptive_window(true)
-            .user_agent("Volt/0.1");
+        // The default configuration touches nothing the platform would refuse,
+        // so a failure here is a broken build rather than a bad setting.
+        Self::with_config(&crate::http::network::NetworkConfig::default())
+            .expect("failed to build http client")
+    }
 
-        let no_redirect_builder = reqwest::Client::builder()
-            .gzip(true)
-            .brotli(true)
-            .cookie_store(true)
-            .http2_adaptive_window(true)
-            .user_agent("Volt/0.1")
-            .redirect(Policy::none());
-
-        let client = builder.build().expect("failed to build http client");
-        let client_no_redirect = no_redirect_builder
-            .build()
-            .expect("failed to build http client");
-
-        Engine {
-            client,
-            client_no_redirect,
+    pub fn with_config(config: &crate::http::network::NetworkConfig) -> Result<Self, String> {
+        let cookies = std::sync::Arc::new(crate::http::cookies::Jar::new());
+        Ok(Engine {
+            clients: std::sync::RwLock::new(Clients {
+                follow: build_client(config, cookies.clone(), true)?,
+                no_redirect: build_client(config, cookies.clone(), false)?,
+            }),
+            cookies,
             cancels: CancelRegistry::default(),
             bodies: crate::http::bodies::BodyStore::new(),
+        })
+    }
+
+    /// Applies new network settings.
+    ///
+    /// Both clients are built before either is installed, so a certificate
+    /// path that turns out to be wrong leaves the previous settings running
+    /// rather than an engine with no client at all.
+    pub fn configure(&self, config: &crate::http::network::NetworkConfig) -> Result<(), String> {
+        let next = Clients {
+            follow: build_client(config, self.cookies.clone(), true)?,
+            no_redirect: build_client(config, self.cookies.clone(), false)?,
+        };
+
+        match self.clients.write() {
+            Ok(mut clients) => {
+                *clients = next;
+                Ok(())
+            }
+            Err(_) => Err("The HTTP client is in an unusable state; restart Volt.".into()),
+        }
+    }
+
+    /// The client for one request. Cloning is cheap — a `reqwest::Client` is a
+    /// handle — and it keeps the lock from being held across the network call.
+    fn client_for(&self, follow_redirects: bool) -> reqwest::Client {
+        let clients = match self.clients.read() {
+            Ok(clients) => clients,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if follow_redirects {
+            clients.follow.clone()
+        } else {
+            clients.no_redirect.clone()
         }
     }
 
@@ -508,11 +569,179 @@ impl Engine {
         result
     }
 
-    async fn run(&self, spec: RequestSpec) -> HttpResult {
-        let mut headers: Vec<HeaderEntry> = Vec::new();
+    /// Builds one `reqwest::Request` from the spec.
+    ///
+    /// Split out of `run` because Digest needs the very same request built
+    /// twice: once to draw the challenge out of the server, once carrying the
+    /// answer. `authorization` is that answer, and nothing else ever sets it —
+    /// every other scheme has already put its header into `spec.headers`.
+    async fn build_request(
+        &self,
+        spec: &RequestSpec,
+        client: &reqwest::Client,
+        url: &reqwest::Url,
+        method: &reqwest::Method,
+        authorization: Option<&str>,
+    ) -> Result<reqwest::Request, ErrorInfo> {
         let mut has_content_type = false;
         let mut has_accept = false;
 
+        let mut builder = client
+            .request(method.clone(), url.clone())
+            .timeout(std::time::Duration::from_millis(
+                spec.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS),
+            ));
+
+        for kv in &spec.headers {
+            if !kv.enabled || kv.key.trim().is_empty() {
+                continue;
+            }
+            let k = kv.key.trim();
+            builder = builder.header(k, &kv.value);
+            if k.eq_ignore_ascii_case("content-type") {
+                has_content_type = true;
+            }
+            if k.eq_ignore_ascii_case("accept") {
+                has_accept = true;
+            }
+        }
+
+        if let Some(value) = authorization {
+            builder = builder.header("authorization", value);
+        }
+
+        match &spec.body.body_type {
+            BodyType::None => {}
+            BodyType::Json => {
+                let raw = spec.body.raw.clone().unwrap_or_default();
+                if !has_content_type {
+                    builder = builder.header("content-type", "application/json");
+                }
+                if !has_accept {
+                    builder = builder.header("accept", "application/json");
+                }
+                builder = builder.body(raw);
+            }
+            BodyType::GraphQl => {
+                let query = spec.body.raw.clone().unwrap_or_default();
+                let variables = spec.body.graphql_variables.clone().unwrap_or_default();
+
+                // Refused here rather than on the wire: a server answering a
+                // malformed document says "syntax error" and nothing about
+                // which of the two panes was wrong.
+                let payload = crate::http::graphql::payload(&query, &variables)?;
+
+                if !has_content_type {
+                    builder = builder.header("content-type", "application/json");
+                }
+                if !has_accept {
+                    builder = builder.header("accept", "application/json");
+                }
+                builder = builder.body(payload);
+            }
+            BodyType::Text => {
+                let raw = spec.body.raw.clone().unwrap_or_default();
+                if !has_content_type {
+                    builder = builder.header("content-type", "text/plain");
+                }
+                builder = builder.body(raw);
+            }
+            BodyType::Form => {
+                let entries = spec.body.form.clone().unwrap_or_default();
+                let mut form = reqwest::multipart::Form::new();
+
+                for kv in entries.iter().filter(|k| k.enabled && !k.key.trim().is_empty()) {
+                    if kv.is_file() {
+                        // A missing attachment must not be sent as an empty
+                        // field: the server would accept a silently broken
+                        // upload and the user would never know.
+                        form = form.part(kv.key.clone(), file_part(&kv.value).await?);
+                    } else {
+                        form = form.text(kv.key.clone(), kv.value.clone());
+                    }
+                }
+
+                builder = builder.multipart(form);
+            }
+            BodyType::UrlEncoded => {
+                let entries = spec.body.form.clone().unwrap_or_default();
+                let mut pairs: Vec<(String, String)> = Vec::new();
+                for kv in entries.iter().filter(|k| k.enabled && !k.key.trim().is_empty()) {
+                    pairs.push((kv.key.clone(), kv.value.clone()));
+                }
+                if !has_content_type {
+                    builder = builder.header(
+                        "content-type",
+                        "application/x-www-form-urlencoded",
+                    );
+                }
+                builder = builder.form(&pairs);
+            }
+        }
+
+        builder.build().map_err(|e| friendly_connect_error(&e))
+    }
+
+    /// Answers a `401` with a Digest response, when the server offered one.
+    ///
+    /// `Ok(None)` means the challenge was not Digest at all, in which case the
+    /// `401` is the real answer and is returned to the user untouched.
+    fn answer_digest(
+        response: &reqwest::Response,
+        url: &reqwest::Url,
+        method: &reqwest::Method,
+        credentials: &crate::http::types::DigestCredentials,
+    ) -> Result<Option<String>, ErrorInfo> {
+        use crate::http::digest::{self, DigestError};
+
+        // A server may send one header per scheme, so every one is tried
+        // before concluding that none of them was Digest.
+        let mut outcome = Err(DigestError::NotDigest);
+        for value in response.headers().get_all(http::header::WWW_AUTHENTICATE) {
+            let Ok(text) = value.to_str() else { continue };
+            outcome = digest::parse_challenge(text);
+            if outcome.is_ok() {
+                break;
+            }
+        }
+
+        let challenge = match outcome {
+            Ok(challenge) => challenge,
+            // Not a Digest server: hand the 401 back rather than inventing an
+            // error message about a scheme it never offered.
+            Err(DigestError::NotDigest) => return Ok(None),
+            Err(error) => {
+                return Err(ErrorInfo {
+                    kind: "digest".into(),
+                    message: error.message(),
+                    hint: Some("Use Basic auth, or a token, against this server.".into()),
+                })
+            }
+        };
+
+        // What the server hashes is the request target from the request line,
+        // not the whole URL.
+        let target = match url.query() {
+            Some(query) => format!("{}?{}", url.path(), query),
+            None => url.path().to_string(),
+        };
+
+        // A fresh client nonce per attempt. The counter stays at 1 because the
+        // challenge is answered once and never replayed.
+        let cnonce = uuid::Uuid::new_v4().simple().to_string();
+
+        Ok(Some(digest::authorization(
+            &challenge,
+            &credentials.username,
+            &credentials.password,
+            method.as_str(),
+            &target,
+            &cnonce,
+            1,
+        )))
+    }
+
+    async fn run(&self, spec: RequestSpec) -> HttpResult {
         let mut url = match reqwest::Url::parse(&spec.url) {
             Ok(u) => u,
             Err(_) => {
@@ -555,106 +784,61 @@ impl Engine {
         };
 
         let follow = spec.follow_redirects.unwrap_or(true);
-        let client = if follow { &self.client } else { &self.client_no_redirect };
+        let client = &self.client_for(follow);
 
-        let mut builder = client
-            .request(method, url.clone())
-            .timeout(std::time::Duration::from_millis(
-                spec.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS),
-            ));
-
-        for kv in &spec.headers {
-            if !kv.enabled || kv.key.trim().is_empty() {
-                continue;
-            }
-            let k = kv.key.trim();
-            builder = builder.header(k, &kv.value);
-            headers.push(HeaderEntry {
-                key: k.to_string(),
-                value: kv.value.clone(),
-            });
-            if k.eq_ignore_ascii_case("content-type") {
-                has_content_type = true;
-            }
-            if k.eq_ignore_ascii_case("accept") {
-                has_accept = true;
-            }
-        }
-
-        match &spec.body.body_type {
-            BodyType::None => {}
-            BodyType::Json => {
-                let raw = spec.body.raw.clone().unwrap_or_default();
-                if !has_content_type {
-                    builder = builder.header("content-type", "application/json");
-                }
-                if !has_accept {
-                    builder = builder.header("accept", "application/json");
-                }
-                builder = builder.body(raw);
-            }
-            BodyType::Text => {
-                let raw = spec.body.raw.clone().unwrap_or_default();
-                if !has_content_type {
-                    builder = builder.header("content-type", "text/plain");
-                }
-                builder = builder.body(raw);
-            }
-            BodyType::Form => {
-                let entries = spec.body.form.clone().unwrap_or_default();
-                let mut form = reqwest::multipart::Form::new();
-
-                for kv in entries.iter().filter(|k| k.enabled && !k.key.trim().is_empty()) {
-                    if kv.is_file() {
-                        match file_part(&kv.value).await {
-                            Ok(part) => form = form.part(kv.key.clone(), part),
-                            // A missing attachment must not be sent as an empty
-                            // field: the server would accept a silently broken
-                            // upload and the user would never know.
-                            Err(error) => return error_result(&spec, error),
-                        }
-                    } else {
-                        form = form.text(kv.key.clone(), kv.value.clone());
-                    }
-                }
-
-                builder = builder.multipart(form);
-            }
-            BodyType::UrlEncoded => {
-                let entries = spec.body.form.clone().unwrap_or_default();
-                let mut pairs: Vec<(String, String)> = Vec::new();
-                for kv in entries.iter().filter(|k| k.enabled && !k.key.trim().is_empty()) {
-                    pairs.push((kv.key.clone(), kv.value.clone()));
-                }
-                if !has_content_type {
-                    builder = builder.header(
-                        "content-type",
-                        "application/x-www-form-urlencoded",
-                    );
-                }
-                builder = builder.form(&pairs);
-            }
-        }
-
-        let req = match builder.build() {
-            Ok(r) => r,
-            Err(e) => return error_result(&spec, friendly_connect_error(&e)),
+        let request = match self.build_request(&spec, client, &url, &method, None).await {
+            Ok(request) => request,
+            Err(error) => return error_result(&spec, error),
         };
 
-        // Race the request against a cancellation channel so Cancel works from the UI.
+        // Race the request against a cancellation channel so Cancel works from
+        // the UI. Registered once and reused, because Digest may send twice.
         let cancel_rx = self.cancels.register(&spec.id);
         let mut cancel_rx = std::pin::pin!(cancel_rx);
 
-        let response = tokio::select! {
+        let mut response = tokio::select! {
             biased;
             _ = &mut cancel_rx => return canceled_result(&spec),
-            res = self.client_execute(client, req) => match res {
+            res = self.client_execute(client, request) => match res {
                 Ok(r) => r,
                 Err(e) => {
                     return error_result(&spec, friendly_connect_error(&e));
                 }
             },
         };
+
+        // Digest is challenge-response: the first 401 is not a failure, it is
+        // the server telling us how to authenticate. Exactly one retry, so a
+        // server that answers every attempt with a fresh nonce cannot make
+        // this loop.
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            if let Some(credentials) = &spec.digest {
+                match Self::answer_digest(&response, &url, &method, credentials) {
+                    Ok(Some(header)) => {
+                        let retry = match self
+                            .build_request(&spec, client, &url, &method, Some(&header))
+                            .await
+                        {
+                            Ok(request) => request,
+                            Err(error) => return error_result(&spec, error),
+                        };
+
+                        response = tokio::select! {
+                            biased;
+                            _ = &mut cancel_rx => return canceled_result(&spec),
+                            res = self.client_execute(client, retry) => match res {
+                                Ok(r) => r,
+                                Err(e) => return error_result(&spec, friendly_connect_error(&e)),
+                            },
+                        };
+                    }
+                    // The server offered no Digest challenge, so its 401 is the
+                    // real answer and belongs on screen unaltered.
+                    Ok(None) => {}
+                    Err(error) => return error_result(&spec, error),
+                }
+            }
+        }
 
         let status = response.status();
         let status_text = status.canonical_reason().unwrap_or("").to_string();

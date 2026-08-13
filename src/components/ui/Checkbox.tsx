@@ -2,16 +2,25 @@ export function Checkbox({
   checked,
   onChange,
   label,
+  ariaLabel,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+  /**
+   * A name for assistive technology when the visible label lives elsewhere —
+   * as it does in Settings, where the label is a sibling of the control rather
+   * than wrapped around it. Without this those checkboxes are announced with
+   * no name at all.
+   */
+  ariaLabel?: string;
 }) {
   return (
     <label className="checkbox">
       <input
         type="checkbox"
         checked={checked}
+        aria-label={ariaLabel}
         onChange={(e) => onChange(e.target.checked)}
       />
       <span className="checkbox-box" aria-hidden>

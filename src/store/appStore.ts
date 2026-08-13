@@ -13,6 +13,7 @@ const DEFAULT_BODY: BodySpec = {
   type: "none",
   raw: "{\n  \n}",
   form: [],
+  graphqlVariables: "",
 };
 
 export const SIDEBAR_MIN_WIDTH = 180;
@@ -39,7 +40,11 @@ export function emptyRequest(): RequestSpec {
     headers: [createKeyValue()],
     params: [createKeyValue()],
     body: { ...DEFAULT_BODY, form: [createKeyValue()] },
-    auth: emptyAuth(),
+    // Inherit, not none: a new request in a collection that already defines a
+    // token should send it without being told to, which is what people arriving
+    // from Postman expect. With no collection behind it, inherit sends nothing
+    // — the same as none.
+    auth: { ...emptyAuth(), type: "inherit" },
     timeoutMs: defaultTimeoutMs,
     followRedirects,
   };

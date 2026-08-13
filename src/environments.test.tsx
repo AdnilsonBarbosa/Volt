@@ -30,6 +30,16 @@ let calls: Call[] = [];
 let environments: Environment[] = [];
 let savedVariables: EnvironmentVariable[] | null = null;
 
+/**
+ * The layers under the selected environment.
+ *
+ * They are rows in the same table, which is why saving one goes through the
+ * same command — but they are never in `environments`, because nothing should
+ * be able to select them.
+ */
+let globals: Environment | null = null;
+let collectionLayers: Record<string, Environment> = {};
+
 function environment(id: string, name: string, variables: EnvironmentVariable[] = []): Environment {
   return {
     id,
@@ -80,19 +90,46 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
       return { collections: [], folders: [], requests: [] };
     case "list_environments":
       return environments;
+
+    // Created on first read, as the real command does — there is no set-up
+    // step for the globals, they exist because the workspace does.
+    case "get_globals":
+      globals ??= environment("layer-globals", "Globals");
+      return globals;
+    case "get_collection_variables": {
+      const id = args.collectionId as string;
+      collectionLayers[id] ??= environment(`layer-${id}`, "Collection");
+      return collectionLayers[id];
+    }
+
     case "create_environment": {
       const created = environment(`env-${environments.length + 1}`, args.name as string);
       environments = [...environments, created];
       return created;
     }
+    // Returns null, exactly as the real command does: it is `Result<()>` in
+    // Rust, and unit crosses the IPC boundary as JSON null.
+    case "delete_environment":
+      environments = environments.filter((e) => e.id !== args.id);
+      return null;
+
     case "set_environment_variables": {
       savedVariables = args.variables as EnvironmentVariable[];
+      // One command saves an environment or a layer; whichever holds the id.
+      const existing =
+        environments.find((e) => e.id === args.id) ??
+        (globals?.id === args.id ? globals : null) ??
+        Object.values(collectionLayers).find((l) => l.id === args.id)!;
       const updated = {
-        ...environments.find((e) => e.id === args.id)!,
+        ...existing,
         variables: savedVariables.map((v) => ({ ...v, value: v.secret ? "" : v.value })),
         updatedAt: Date.now(),
       };
       environments = environments.map((e) => (e.id === args.id ? updated : e));
+      if (globals?.id === args.id) globals = updated;
+      for (const [key, layer] of Object.entries(collectionLayers)) {
+        if (layer.id === args.id) collectionLayers[key] = updated;
+      }
       return updated;
     }
     case "preview_variables": {
@@ -139,6 +176,8 @@ beforeEach(() => {
   calls = [];
   environments = [];
   savedVariables = null;
+  globals = null;
+  collectionLayers = {};
 
   invoke.mockReset();
   invoke.mockImplementation((cmd: string, args: Record<string, unknown>) => {
@@ -155,6 +194,8 @@ beforeEach(() => {
     environments: [],
     activeEnvironmentId: null,
     editingEnvironmentId: null,
+    globals: null,
+    collectionVariables: {},
     secretStore: "",
     secretStoreDegraded: false,
     tree: { collections: [], folders: [], requests: [] },
@@ -213,6 +254,18 @@ async function openEditorFor(user: ReturnType<typeof userEvent.setup>, name: str
   await user.click(screen.getByRole("button", { name: new RegExp(`edit ${name}`, "i") }));
 }
 
+/**
+ * Picks an environment from the top bar.
+ *
+ * The picker is Volt's own dropdown, not a native select — the platform's
+ * popup could not be styled — so choosing means opening it and clicking the
+ * option, the same two steps a user takes.
+ */
+async function pickEnvironment(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("combobox", { name: "Active environment" }));
+  await user.click(await screen.findByRole("option", { name }));
+}
+
 async function openNewRequestTab(user: ReturnType<typeof userEvent.setup>) {
   const topBar = screen.getByRole("banner");
   await user.click(within(topBar).getByRole("button", { name: /new request/i }));
@@ -239,6 +292,46 @@ describe("environments", () => {
     expect(environments[0].name).toBe("Local");
     // Creating one selects it.
     expect(useLibraryStore.getState().activeEnvironmentId).toBe(environments[0].id);
+  });
+
+  /**
+   * Deleting is judged by what the user sees, not by what the backend was
+   * asked to do. A command that succeeds while the list still shows the row
+   * is a failure, and asserting on the mock's state would hide exactly that.
+   */
+  it("removes a deleted environment from the list", async () => {
+    environments = [environment("env-1", "Local"), environment("env-2", "Staging")];
+    const user = await boot();
+    await openEnvironments(user);
+
+    const row = await within(environmentList()).findByText("Staging");
+    await user.pointer({ keys: "[MouseRight]", target: row });
+    await user.click(await screen.findByRole("menuitem", { name: /delete/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /delete environment/i }));
+
+    await waitFor(() => expect(within(environmentList()).queryByText("Staging")).toBeNull());
+    expect(within(environmentList()).getByText("Local")).toBeTruthy();
+  });
+
+  it("clears the selection when the active environment is deleted", async () => {
+    environments = [environment("env-1", "Local")];
+    const user = await boot();
+    await openEnvironments(user);
+
+    await user.click(await within(environmentList()).findByText("Local"));
+    await waitFor(() => expect(useLibraryStore.getState().activeEnvironmentId).toBe("env-1"));
+
+    const row = within(environmentList()).getByText("Local");
+    await user.pointer({ keys: "[MouseRight]", target: row });
+    await user.click(await screen.findByRole("menuitem", { name: /delete/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /delete environment/i }));
+
+    // A dangling id would leave every {{variable}} resolving against nothing.
+    await waitFor(() => expect(useLibraryStore.getState().activeEnvironmentId).toBeNull());
+    expect(useLibraryStore.getState().environments).toHaveLength(0);
   });
 
   it("saves variables with their flags", async () => {
@@ -311,13 +404,81 @@ describe("environments", () => {
   });
 });
 
+/**
+ * The layers under whichever environment is selected.
+ *
+ * This is the answer to "I have two environments and cannot select both": a
+ * value that belongs to a collection lives on the collection, so one selected
+ * environment is enough. The layers are edited like an environment and are
+ * deliberately not selectable — there is nothing to switch.
+ */
+describe("variable layers", () => {
+  it("offers the globals above the list, and reads them on first sight", async () => {
+    environments = [environment("env-1", "Local")];
+    const user = await boot();
+    await openEnvironments(user);
+
+    const row = await screen.findByRole("button", { name: /globals/i });
+    expect(row).toBeTruthy();
+    await waitFor(() => expect(lastCall("get_globals")).toBeTruthy());
+    expect(lastCall("get_globals")!.args.workspaceId).toBe("ws-1");
+  });
+
+  it("opens the globals in the editor without selecting anything", async () => {
+    environments = [environment("env-1", "Local")];
+    globals = environment("layer-globals", "Globals", [variable("userAgent", "Volt")]);
+
+    const user = await boot();
+    await openEnvironments(user);
+    await user.click(await screen.findByRole("button", { name: /globals/i }));
+
+    // The editor is showing the globals' variables…
+    expect(await screen.findByDisplayValue("userAgent")).toBeTruthy();
+    expect(useLibraryStore.getState().editingEnvironmentId).toBe("layer-globals");
+    // …and nothing was activated: they are on whatever is selected.
+    expect(useLibraryStore.getState().activeEnvironmentId).toBeNull();
+  });
+
+  it("keeps the globals out of the picker, so they cannot be chosen by mistake", async () => {
+    environments = [environment("env-1", "Local"), environment("env-2", "Staging")];
+    globals = environment("layer-globals", "Globals", [variable("userAgent", "Volt")]);
+
+    const user = await boot();
+    await openEnvironments(user);
+    await screen.findByRole("button", { name: /globals/i });
+
+    await user.click(screen.getByRole("combobox", { name: "Active environment" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).not.toContain("Globals");
+  });
+
+  it("saves a global through the same command an environment uses", async () => {
+    environments = [environment("env-1", "Local")];
+    globals = environment("layer-globals", "Globals", [variable("userAgent", "Volt")]);
+
+    const user = await boot();
+    await openEnvironments(user);
+    await user.click(await screen.findByRole("button", { name: /globals/i }));
+
+    const value = await screen.findByDisplayValue("Volt");
+    await user.clear(value);
+    await user.type(value, "Volt/0.1");
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => expect(savedVariables).not.toBeNull());
+    expect(lastCall("set_environment_variables")!.args.id).toBe("layer-globals");
+    expect(savedVariables!.find((v) => v.name === "userAgent")!.value).toBe("Volt/0.1");
+    // And it is still not an environment.
+    expect(useLibraryStore.getState().environments.map((e) => e.name)).toEqual(["Local"]);
+  });
+});
+
 describe("environment selection", () => {
   it("passes the active environment to the backend when sending", async () => {
     environments = [environment("env-1", "Local", [variable("baseUrl", "https://dev.example.com")])];
     const user = await boot();
 
-    const picker = screen.getByLabelText("Active environment") as HTMLSelectElement;
-    await user.selectOptions(picker, "env-1");
+    await pickEnvironment(user, "Local");
     expect(useLibraryStore.getState().activeEnvironmentId).toBe("env-1");
 
     await openNewRequestTab(user);
@@ -341,18 +502,18 @@ describe("environment selection", () => {
     await openNewRequestTab(user);
     await typeTemplate(user, screen.getByPlaceholderText(/enter request url/i), "{{baseUrl}}/users");
 
-    const picker = screen.getByLabelText("Active environment") as HTMLSelectElement;
-    await user.selectOptions(picker, "env-1");
+    await pickEnvironment(user, "Development");
     expect(useAppStore.getState().tabs[0].request.url).toBe("{{baseUrl}}/users");
 
-    await user.selectOptions(picker, "env-2");
+    await pickEnvironment(user, "Production");
+    expect(useLibraryStore.getState().activeEnvironmentId).toBe("env-2");
     expect(useAppStore.getState().tabs[0].request.url).toBe("{{baseUrl}}/users");
   });
 
   it("records history with the unresolved URL, never the resolved one", async () => {
     environments = [environment("env-1", "Local", [variable("baseUrl", "https://dev.example.com")])];
     const user = await boot();
-    await user.selectOptions(screen.getByLabelText("Active environment"), "env-1");
+    await pickEnvironment(user, "Local");
 
     await openNewRequestTab(user);
     await typeTemplate(user, screen.getByPlaceholderText(/enter request url/i), "{{baseUrl}}/users");
@@ -369,7 +530,7 @@ describe("variable preview", () => {
   it("shows the resolved value under the URL bar", async () => {
     environments = [environment("env-1", "Local", [variable("baseUrl", "http://localhost:8080")])];
     const user = await boot();
-    await user.selectOptions(screen.getByLabelText("Active environment"), "env-1");
+    await pickEnvironment(user, "Local");
 
     await openNewRequestTab(user);
     await typeTemplate(user, screen.getByPlaceholderText(/enter request url/i), "{{baseUrl}}/users");
@@ -380,7 +541,7 @@ describe("variable preview", () => {
   it("refuses to call the request ready when a variable has no value", async () => {
     environments = [environment("env-1", "Local")];
     const user = await boot();
-    await user.selectOptions(screen.getByLabelText("Active environment"), "env-1");
+    await pickEnvironment(user, "Local");
 
     await openNewRequestTab(user);
     await typeTemplate(user, screen.getByPlaceholderText(/enter request url/i), "{{missing}}/users");
@@ -394,7 +555,7 @@ describe("variable preview", () => {
   it("never reveals a secret in the preview", async () => {
     environments = [environment("env-1", "Local", [variable("token", "", true)])];
     const user = await boot();
-    await user.selectOptions(screen.getByLabelText("Active environment"), "env-1");
+    await pickEnvironment(user, "Local");
 
     await openNewRequestTab(user);
     await typeTemplate(user, screen.getByPlaceholderText(/enter request url/i), "https://a.dev?t={{token}}");
@@ -414,9 +575,29 @@ describe("authorization", () => {
     await user.click(screen.getByRole("tab", { name: /authorization/i }));
   }
 
-  it("defaults to no auth", async () => {
+  it("defaults to inheriting from the collection", async () => {
+    // The same default Postman has: a request saved into a collection that
+    // defines a token sends it without being told to.
     const user = await boot();
     await openAuthTab(user);
+
+    expect(useAppStore.getState().tabs[0].request.auth.type).toBe("inherit");
+  });
+
+  it("says so when an inheriting request has no collection behind it", async () => {
+    // A new tab is not in a collection yet. Reading "Inherit" and sending no
+    // Authorization header looks like a bug unless the tab says why.
+    const user = await boot();
+    await openAuthTab(user);
+
+    expect(screen.getByText(/not been saved into a collection/i)).toBeTruthy();
+  });
+
+  it("sends nothing when the type is set to none", async () => {
+    const user = await boot();
+    await openAuthTab(user);
+
+    await user.selectOptions(screen.getByLabelText(/^type$/i), "none");
 
     expect(screen.getByText(/sent without an Authorization header/i)).toBeTruthy();
     expect(useAppStore.getState().tabs[0].request.auth.type).toBe("none");

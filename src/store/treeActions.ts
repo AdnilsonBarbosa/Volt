@@ -60,6 +60,16 @@ export async function duplicateCollection(id: string) {
   await library().duplicateCollection(id);
 }
 
+/** Writes a collection out as a folder of files, for a repository. */
+export async function exportCollectionToFolder(id: string, choose = false) {
+  await library().exportCollectionToFolder(id, choose);
+}
+
+/** Reads a collection folder back in, as a new collection. */
+export async function importCollectionFromFolder() {
+  await library().importCollectionFromFolder();
+}
+
 // ---------------------------------------------------------------------------
 // Folders
 // ---------------------------------------------------------------------------

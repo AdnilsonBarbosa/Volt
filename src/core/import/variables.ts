@@ -113,8 +113,14 @@ export interface VariableAudit {
  */
 export function auditVariables(result: ImportResult, known: Iterable<string> = []): VariableAudit {
   const referenced = [...collectReferencedVariables(result)];
+  // Both places an import can define a name: the collections it creates, and
+  // the environments. Counting only the environments made every collection
+  // variable look undefined, and the preview said so.
   const imported = [
-    ...new Set(result.environments.flatMap((e) => e.variables.map((v) => v.name))),
+    ...new Set([
+      ...result.collections.flatMap((c) => c.variables?.map((v) => v.name) ?? []),
+      ...result.environments.flatMap((e) => e.variables.map((v) => v.name)),
+    ]),
   ];
 
   const available = new Set([...imported, ...known]);

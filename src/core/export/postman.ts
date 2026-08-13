@@ -50,6 +50,15 @@ function body(spec: BodySpec) {
         raw: spec.raw,
         options: { raw: { language: "json" } },
       };
+    case "graphql":
+      // Postman's own shape, so a collection exported from Volt opens in
+      // Postman with the query and the variables in their two panes rather
+      // than as one blob of raw JSON.
+      return {
+        mode: "graphql",
+        graphql: { query: spec.raw, variables: spec.graphqlVariables ?? "" },
+      };
+
     case "text":
       return { mode: "raw", raw: spec.raw };
     case "urlencoded":
@@ -89,6 +98,35 @@ function auth(config: AuthConfig) {
       };
     case "bearer":
       return { type: "bearer", bearer: [{ key: "token", value: config.token, type: "string" }] };
+    case "oauth2":
+      // Postman's own oauth2 block. The access token is absent because Volt
+      // never holds one outside Rust — the reader signs in on their side.
+      return {
+        type: "oauth2",
+        oauth2: [
+          { key: "grant_type", value: config.oauth2?.grant ?? "client_credentials", type: "string" },
+          { key: "accessTokenUrl", value: config.oauth2?.tokenUrl ?? "", type: "string" },
+          { key: "clientId", value: config.oauth2?.clientId ?? "", type: "string" },
+          { key: "clientSecret", value: config.oauth2?.clientSecret ?? "", type: "string" },
+          { key: "scope", value: config.oauth2?.scope ?? "", type: "string" },
+          {
+            key: "client_authentication",
+            value: config.oauth2?.clientAuth === "basic" ? "header" : "body",
+            type: "string",
+          },
+        ],
+      };
+
+    case "digest":
+      // Postman's own digest shape. Only the fields Volt owns are written: the
+      // realm, nonce and algorithm come from the server, not from us.
+      return {
+        type: "digest",
+        digest: [
+          { key: "username", value: config.username, type: "string" },
+          { key: "password", value: config.password, type: "string" },
+        ],
+      };
     case "apikey":
       return {
         type: "apikey",

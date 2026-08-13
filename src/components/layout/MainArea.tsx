@@ -11,6 +11,8 @@ import { RunnerPanel } from "../runner/RunnerPanel";
 import { useRunnerStore } from "../../store/runnerStore";
 import { useLibraryStore } from "../../store/libraryStore";
 import { EnvironmentEditor } from "../environments/EnvironmentEditor";
+import { CollectionSettings } from "../collections/CollectionSettings";
+import { GitScreen } from "../collections/GitScreen";
 import { DEFAULT_SPLIT, SPLIT_RANGE, useSettingsStore } from "../../store/settingsStore";
 import { SEND_EVENT } from "../../core/events";
 
@@ -20,6 +22,8 @@ export function MainArea() {
   const newTab = useAppStore((s) => s.newTab);
   const runnerOpen = useRunnerStore((s) => s.open);
   const editingEnvironmentId = useLibraryStore((s) => s.editingEnvironmentId);
+  const editingCollectionId = useLibraryStore((s) => s.editingCollectionId);
+  const gitOpen = useLibraryStore((s) => s.gitOpen);
   const orientation = useSettingsStore((s) => s.splitOrientation);
   const setSetting = useSettingsStore((s) => s.set);
 
@@ -80,6 +84,27 @@ export function MainArea() {
       <div className="main-area">
         <RequestTabs />
         <EnvironmentEditor environmentId={editingEnvironmentId} />
+      </div>
+    );
+  }
+
+  // Git works on the folder every collection is written into, so it belongs
+  // to the workspace rather than to any one collection.
+  if (gitOpen) {
+    return (
+      <div className="main-area">
+        <RequestTabs />
+        <GitScreen />
+      </div>
+    );
+  }
+
+  // A collection's own settings take the main area for the same reason.
+  if (editingCollectionId) {
+    return (
+      <div className="main-area">
+        <RequestTabs />
+        <CollectionSettings collectionId={editingCollectionId} />
       </div>
     );
   }

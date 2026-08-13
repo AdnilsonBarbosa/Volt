@@ -498,7 +498,15 @@ describe("scripts and variables", () => {
     expect(result.warnings).toHaveLength(0);
   });
 
-  it("turns collection variables into an environment", () => {
+  /**
+   * Onto the collection, not into an environment.
+   *
+   * Postman applies a collection's variables whatever environment is selected,
+   * including none. Importing them into an environment meant the collection
+   * arrived with every `{{...}}` missing until the user found and selected an
+   * environment they had never asked for.
+   */
+  it("puts collection variables on the collection, where they need no selecting", () => {
     const result = parse(
       collection([request("X", { method: "GET", url: "{{baseUrl}}" })], {
         variable: [
@@ -508,11 +516,13 @@ describe("scripts and variables", () => {
       }),
     );
 
-    expect(result.environments).toHaveLength(1);
-    expect(result.environments[0].variables.map((v) => v.name)).toEqual(["baseUrl", "apiKey"]);
+    expect(result.environments).toHaveLength(0);
+
+    const variables = result.collections[0].variables ?? [];
+    expect(variables.map((v) => v.name)).toEqual(["baseUrl", "apiKey"]);
     // A name that looks like a credential is suggested as secret.
-    expect(result.environments[0].variables[0].secret).toBe(false);
-    expect(result.environments[0].variables[1].secret).toBe(true);
+    expect(variables[0].secret).toBe(false);
+    expect(variables[1].secret).toBe(true);
   });
 });
 

@@ -13,6 +13,22 @@ import type { HttpResult, RequestSpec } from "../types";
 
 export type RunOutcome = "passed" | "failed" | "skipped";
 
+/** How a run is driven. */
+export interface RunOptions {
+  /** Passes over the list. Ignored when a data file supplies the count. */
+  iterations: number;
+  /** Milliseconds to wait between requests, to stay under a rate limit. */
+  delayMs: number;
+  /** Stop the whole run at the first failure rather than carrying on. */
+  stopOnFailure: boolean;
+}
+
+export const DEFAULT_RUN_OPTIONS: RunOptions = {
+  iterations: 1,
+  delayMs: 0,
+  stopOnFailure: false,
+};
+
 /** One assertion, once scripts exist. Empty until then. */
 export interface Assertion {
   name: string;
@@ -27,6 +43,13 @@ export interface RunItem {
   /** Where it sits, e.g. `Test API / Users`. */
   path: string;
   request: RequestSpec;
+  /**
+   * Which pass over the list this is, from 1.
+   *
+   * A run driven by a data file covers the same requests once per row, so the
+   * request id alone no longer identifies a result.
+   */
+  iteration?: number;
 }
 
 export interface RunRecord {

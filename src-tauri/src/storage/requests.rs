@@ -244,9 +244,7 @@ fn store_auth_secrets(
 
         if let Err(e) = result {
             crate::log_warn!("secrets", "could not store a request credential: {e}");
-            return Err(StorageError::Sqlite(
-                "The credential could not be saved to the system credential store.".into(),
-            ));
+            return Err(StorageError::Vault(format!("request auth {field}: {e}")));
         }
     }
     Ok(())

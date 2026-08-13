@@ -17,6 +17,14 @@ export const curlGenerator: CodeGenerator = {
   generate(request: NormalizedRequest): string {
     const parts: string[] = [`curl -X ${request.method} ${quoteShell(request.fullUrl)}`];
 
+    // Digest never became a header — it cannot be, without the server's nonce.
+    // cURL does the challenge-response itself, which is exactly what Volt did.
+    if (request.auth.kind === "digest") {
+      parts.push(
+        `  --digest --user ${quoteShell(`${request.auth.username ?? ""}:${request.auth.password ?? ""}`)}`,
+      );
+    }
+
     for (const header of request.headers) {
       parts.push(`  -H ${quoteShell(`${header.name}: ${header.value}`)}`);
     }

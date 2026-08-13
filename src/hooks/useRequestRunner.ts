@@ -5,6 +5,7 @@ import { useLibraryStore } from "../store/libraryStore";
 import { runtimeVariables, useRuntimeStore } from "../store/runtimeStore";
 import { runTests } from "../core/tests/run";
 import { useToast } from "../components/ui/Toast";
+import { persistCaptures } from "../core/tests/persist";
 import type { HttpResult, RequestSpec } from "../core/types";
 import type { HistoryInput } from "../core/storage";
 
@@ -62,14 +63,35 @@ export function useRequestRunner() {
 
       try {
         const { activeWorkspaceId, activeEnvironmentId } = useLibraryStore.getState();
-        const result = await executeRequest(spec, activeEnvironmentId, runtimeVariables());
+        // Where an inherited authorization is looked up. An unsaved tab belongs
+        // to no collection, so it has nothing to inherit.
+        const collectionId =
+          useAppStore.getState().tabs.find((t) => t.id === tabId)?.saved?.collectionId ?? null;
+
+        const result = await executeRequest(
+          spec,
+          activeEnvironmentId,
+          runtimeVariables(),
+          collectionId,
+          activeWorkspaceId,
+        );
         updateTabField(tabId, "response", result);
 
         // Tests run against the response the user is looking at, and captures
         // take effect immediately so the next request can use them.
         const outcome = runTests(result, spec.tests);
         updateTabField(tabId, "tests", outcome);
+
+        // Always into the session scope first: that is what makes `{{token}}`
+        // usable on the very next send, without waiting for a write to finish.
         useRuntimeStore.getState().capture(outcome.variables);
+
+        // And, when the rules name an environment, into that environment too,
+        // which is what makes the value survive a restart.
+        const target = spec.tests?.captureTarget;
+        if (target && outcome.variables.length > 0) {
+          void persistCaptures(target, outcome.variables);
+        }
 
         // A request refused for an unresolved variable never reached the
         // network, so it is not part of the request history.

@@ -12,6 +12,13 @@ import {
 import { useLibraryStore } from "../../store/libraryStore";
 import { CAPABILITIES, PLAN_LABELS, whyNot, type Capability } from "../../core/capabilities";
 import { appInfo, isTauri, type AppInfo } from "../../core/api";
+import {
+  clearCookies,
+  listCookies,
+  type CookieRecord,
+  type NetworkConfig,
+} from "../../core/network";
+import { chooseFolder } from "../../core/files";
 import { confirmAction } from "../../store/dialogStore";
 import { notify } from "../../core/notify";
 
@@ -234,10 +241,65 @@ function NumberField({
   );
 }
 
+/** A one-line text setting. Commits as it is typed; the caller decides when to apply. */
+function TextField({
+  value,
+  label,
+  placeholder,
+  type = "text",
+  onChange,
+}: {
+  value: string;
+  label: string;
+  placeholder?: string;
+  type?: "text" | "password";
+  onChange: (value: string) => void;
+}) {
+  return (
+    <input
+      className="input settings-text"
+      type={type}
+      value={value}
+      placeholder={placeholder}
+      aria-label={label}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
 function NetworkSection() {
   const defaultTimeoutMs = useSettingsStore((s) => s.defaultTimeoutMs);
   const followRedirects = useSettingsStore((s) => s.followRedirects);
+  const network = useSettingsStore((s) => s.network);
+  const hasProxyPassword = useSettingsStore((s) => s.hasProxyPassword);
+  const applyNetwork = useSettingsStore((s) => s.applyNetwork);
   const set = useSettingsStore((s) => s.set);
+
+  // The form is edited freely and applied on request: rebuilding the HTTP
+  // client on every keystroke of a proxy address would fail on almost all of
+  // them, and the failures are the useful part.
+  const [draft, setDraft] = useState<NetworkConfig>(network);
+  const [error, setError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
+
+  useEffect(() => setDraft(network), [network]);
+
+  const patchProxy = (fields: Partial<NetworkConfig["proxy"]>) =>
+    setDraft((d) => ({ ...d, proxy: { ...d.proxy, ...fields } }));
+  const patchTls = (fields: Partial<NetworkConfig["tls"]>) =>
+    setDraft((d) => ({ ...d, tls: { ...d.tls, ...fields } }));
+
+  const apply = async () => {
+    setApplying(true);
+    const message = await applyNetwork(draft);
+    setApplying(false);
+    setError(message);
+    if (message === null) notify("Network settings applied", "success");
+  };
+
+  const changed = JSON.stringify(draft) !== JSON.stringify(network);
 
   return (
     <section className="settings-section">
@@ -260,15 +322,233 @@ function NetworkSection() {
       </Field>
 
       <Field label="Follow redirects" hint="New requests follow 3xx responses to their target.">
-        <Checkbox checked={followRedirects} onChange={(v) => set("followRedirects", v)} />
+        <Checkbox
+          ariaLabel="Follow redirects"
+          checked={followRedirects}
+          onChange={(v) => set("followRedirects", v)}
+        />
       </Field>
 
+      <h3 className="settings-subheading">Proxy</h3>
+
+      <Field
+        label="Use a proxy"
+        hint="When off, Volt connects directly — a proxy set in your shell's environment is ignored."
+      >
+        <Checkbox
+          ariaLabel="Use a proxy"
+          checked={draft.proxy.enabled}
+          onChange={(enabled) => patchProxy({ enabled })}
+        />
+      </Field>
+
+      {draft.proxy.enabled && (
+        <>
+          <Field label="Address" hint="For example proxy.corp:3128, or http://proxy.corp:3128.">
+            <TextField
+              value={draft.proxy.url}
+              label="Proxy address"
+              placeholder="proxy.corp:3128"
+              onChange={(url) => patchProxy({ url })}
+            />
+          </Field>
+
+          <Field label="Username" hint="Leave both empty for a proxy that needs no sign-in.">
+            <TextField
+              value={draft.proxy.username}
+              label="Proxy username"
+              onChange={(username) => patchProxy({ username })}
+            />
+          </Field>
+
+          <Field
+            label="Password"
+            hint={
+              hasProxyPassword && !draft.proxy.passwordDirty
+                ? "A password is stored in the system credential store. Type a new one to replace it."
+                : "Kept in the system credential store, never in the Volt database."
+            }
+          >
+            <TextField
+              value={draft.proxy.passwordDirty ? draft.proxy.password : ""}
+              label="Proxy password"
+              type="password"
+              placeholder={hasProxyPassword && !draft.proxy.passwordDirty ? "••••••••" : ""}
+              onChange={(password) => patchProxy({ password, passwordDirty: true })}
+            />
+          </Field>
+
+          <Field
+            label="Bypass for"
+            hint="Comma separated. localhost and 127.0.0.1 always bypass the proxy."
+          >
+            <TextField
+              value={draft.proxy.bypass}
+              label="Proxy bypass list"
+              placeholder="*.internal, build-server"
+              onChange={(bypass) => patchProxy({ bypass })}
+            />
+          </Field>
+        </>
+      )}
+
+      <h3 className="settings-subheading">Certificates</h3>
+
       <p className="settings-note">
-        Volt uses the system trust store for TLS, so certificates installed on this machine — including
-        a corporate CA — are trusted. Proxy settings and custom client certificates are not
-        configurable yet.
+        Volt uses the system trust store, so certificates installed on this machine — including a
+        corporate CA — are already trusted. The fields below add to that.
       </p>
+
+      <Field
+        label="Client certificate"
+        hint="PEM. If the file holds the private key too, leave the key field empty. Convert a .pfx or .p12 to PEM first."
+      >
+        <TextField
+          value={draft.tls.clientCertPath}
+          label="Client certificate path"
+          placeholder="C:\\certs\\client.pem"
+          onChange={(clientCertPath) => patchTls({ clientCertPath })}
+        />
+      </Field>
+
+      <Field label="Client private key" hint="Only when the key is in a separate PEM file.">
+        <TextField
+          value={draft.tls.clientKeyPath}
+          label="Client private key path"
+          placeholder="C:\\certs\\client-key.pem"
+          onChange={(clientKeyPath) => patchTls({ clientKeyPath })}
+        />
+      </Field>
+
+      <Field label="Extra certificate authorities" hint="A PEM bundle, added to the system roots.">
+        <TextField
+          value={draft.tls.caPath}
+          label="Certificate authority bundle path"
+          placeholder="C:\\certs\\corporate-ca.pem"
+          onChange={(caPath) => patchTls({ caPath })}
+        />
+      </Field>
+
+      <Field
+        label="Accept any certificate"
+        hint="Turns off the check that makes HTTPS mean anything. Only for a development server you control."
+      >
+        <Checkbox
+          ariaLabel="Accept any certificate"
+          checked={draft.tls.allowInvalidCertificates}
+          onChange={(allowInvalidCertificates) => patchTls({ allowInvalidCertificates })}
+        />
+      </Field>
+
+      {draft.tls.allowInvalidCertificates && (
+        <p className="settings-warning">
+          Certificate verification is off. Anything on the network between you and the server can
+          read and change these requests.
+        </p>
+      )}
+
+      {error && <p className="settings-warning">{error}</p>}
+
+      <div className="settings-actions">
+        <Button onClick={() => void apply()} disabled={applying || !changed}>
+          {applying ? "Applying…" : "Apply network settings"}
+        </Button>
+        {changed && !applying && (
+          <span className="settings-unit">Not applied yet.</span>
+        )}
+      </div>
+
+      <CookieSection />
     </section>
+  );
+}
+
+/**
+ * The cookies the session is holding.
+ *
+ * A stale session cookie is one of the hardest failures to diagnose — the
+ * request is identical and the answer is not — so being able to see and drop
+ * them matters more than it sounds. Values are never listed: a cookie is
+ * usually a credential, and this list is the sort of thing that ends up in a
+ * screenshot.
+ */
+function CookieSection() {
+  const [cookies, setCookies] = useState<CookieRecord[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = () => {
+    listCookies()
+      .then(setCookies)
+      .catch(() => setCookies([]));
+  };
+
+  useEffect(refresh, []);
+
+  const clear = async () => {
+    setBusy(true);
+    try {
+      await clearCookies();
+      notify("Cookies cleared", "success");
+    } catch {
+      notify("The cookies could not be cleared", "error");
+    }
+    setBusy(false);
+    refresh();
+  };
+
+  return (
+    <>
+      <h3 className="settings-subheading">Cookies</h3>
+
+      <p className="settings-note">
+        Volt keeps cookies for as long as it is open, so a request that logs in is followed by ones
+        that are signed in. They are never written to disk, and their values are not shown here.
+      </p>
+
+      {cookies === null ? (
+        <p className="settings-note">Reading…</p>
+      ) : cookies.length === 0 ? (
+        <p className="settings-note">No cookies have been set in this session.</p>
+      ) : (
+        <table className="settings-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Host</th>
+              <th>Path</th>
+              <th>Expires</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cookies.map((cookie) => (
+              <tr key={`${cookie.domain}${cookie.path}${cookie.name}`}>
+                <td>
+                  {cookie.name}
+                  {cookie.httpOnly && <span className="settings-tag">HttpOnly</span>}
+                  {cookie.secure && <span className="settings-tag">Secure</span>}
+                </td>
+                <td>{cookie.domain}</td>
+                <td>{cookie.path}</td>
+                <td>{cookie.expires || "when Volt closes"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <div className="settings-actions">
+        <Button variant="ghost" onClick={refresh}>
+          Refresh
+        </Button>
+        <Button
+          variant="danger"
+          disabled={busy || (cookies?.length ?? 0) === 0}
+          onClick={() => void clear()}
+        >
+          Clear all cookies
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -343,6 +623,8 @@ function PrivacySection() {
 function DataSection() {
   const clearHistory = useLibraryStore((s) => s.clearHistory);
   const databasePath = useLibraryStore((s) => s.databasePath);
+  const collectionsRoot = useSettingsStore((s) => s.collectionsRoot);
+  const set = useSettingsStore((s) => s.set);
   const [info, setInfo] = useState<AppInfo | null>(null);
 
   useEffect(() => {
@@ -356,6 +638,30 @@ function DataSection() {
 
       <Field label="Database" hint="Everything except secrets is kept in this file.">
         <code className="settings-path">{databasePath ?? info?.databaseFile ?? "—"}</code>
+      </Field>
+
+      <Field
+        label="Collections folder"
+        hint="Where a collection goes when it is saved to a folder and no other place is chosen. Leave empty for your Documents folder; point it at where you keep repositories and saving stops asking anything."
+      >
+        <div className="settings-inline">
+          <TextField
+            value={collectionsRoot}
+            label="Collections folder"
+            placeholder="Documents\\Volt Collections"
+            onChange={(value) => set("collectionsRoot", value)}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={async () => {
+              const chosen = await chooseFolder("Where should collections be saved?");
+              if (chosen) set("collectionsRoot", chosen);
+            }}
+          >
+            Browse…
+          </Button>
+        </div>
       </Field>
 
       <Field label="Log file" hint="Rotated at 5 MB. Credentials are never written to it.">

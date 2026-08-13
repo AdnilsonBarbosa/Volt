@@ -1,14 +1,30 @@
 import { useMemo, useState } from "react";
-import { Copy, WrapText, Check, RotateCw } from "lucide-react";
+import { nanoid } from "nanoid";
+import { Copy, WrapText, Check, RotateCw, Braces, KeyRound, Variable } from "lucide-react";
 import type { HttpResult } from "../../core/types";
 import { formatBytes, formatDuration } from "../../core/utils";
 import { Tabs } from "../ui/Tabs";
 import { VirtualCodeView } from "../ui/VirtualCodeView";
 import { ErrorState } from "../ui/ErrorState";
 import { Button } from "../ui/Button";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { useToast } from "../ui/Toast";
 import { TestResults } from "./TestResults";
 import { BinaryResponse } from "./BinaryResponse";
-import type { TestOutcome } from "../../core/tests/types";
+import { SetVariableDialog, type SetVariableRequest } from "./SetVariableDialog";
+import { buildSpanIndex, findSpanAt, spanText, suggestName } from "../../core/response/jsonSpans";
+import { useAppStore, useActiveTab } from "../../store/appStore";
+import { useLibraryStore } from "../../store/libraryStore";
+import { useRuntimeStore } from "../../store/runtimeStore";
+import { captureToEnvironment } from "../../core/storage";
+import { looksSensitive } from "../../core/import/types";
+import { emptyTests, SESSION_TARGET, type TestOutcome } from "../../core/tests/types";
+
+/**
+ * Above this, indexing every value costs more memory than right-clicking one is
+ * worth. The menu simply does not open; the body still renders.
+ */
+const SPAN_INDEX_LIMIT = 2 * 1024 * 1024;
 
 /**
  * Above this size, re-parsing and re-serialising the body costs enough main
@@ -78,6 +94,18 @@ export function ResponseViewer({
   const [wrap, setWrap] = useState(false);
   const [copied, setCopied] = useState(false);
   const [forcePretty, setForcePretty] = useState(false);
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    path: string;
+    value: string;
+  } | null>(null);
+  const [dialog, setDialog] = useState<SetVariableRequest | null>(null);
+
+  const toast = useToast();
+  const activeTab = useActiveTab();
+  const tabId = activeTab?.id;
+  const updateRequest = useAppStore((s) => s.updateRequest);
 
   const isJsonBody = useMemo(() => {
     if (!result?.body) return false;
@@ -100,6 +128,100 @@ export function ResponseViewer({
       return null;
     }
   }, [showPretty, result]);
+
+  // Every value's offset range and path, so a right-click can be resolved to
+  // `$.user.id`. Built from the text actually on screen, pretty or raw.
+  const spanIndex = useMemo(() => {
+    if (!isJsonBody || !result) return null;
+    const text = prettyBody ?? result.body;
+    if (text.length === 0 || text.length > SPAN_INDEX_LIMIT) return null;
+    return buildSpanIndex(text);
+  }, [isJsonBody, prettyBody, result]);
+
+  const openValueMenu = (offset: number, event: React.MouseEvent) => {
+    if (!spanIndex || !result) return;
+    const span = findSpanAt(spanIndex, offset);
+    if (!span) return;
+
+    event.preventDefault();
+    setMenu({
+      x: event.clientX,
+      y: event.clientY,
+      path: span.path,
+      value: spanText(prettyBody ?? result.body, span),
+    });
+  };
+
+  const copyToClipboard = (text: string, what: string) => {
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => toast.show(`${what} copied`, "info"))
+      .catch(() => toast.show(`Could not copy the ${what.toLowerCase()}`, "error"));
+  };
+
+  /**
+   * Saves a value picked out of the response.
+   *
+   * It always goes into the session scope first so `{{name}}` resolves on the
+   * very next send, and only then into an environment if one was chosen. The
+   * value is never put into a toast or a log line.
+   */
+  const confirmSetVariable = async (
+    name: string,
+    target: string,
+    secret: boolean,
+    alsoAddRule: boolean,
+  ) => {
+    const picked = dialog;
+    setDialog(null);
+    if (!picked) return;
+
+    useRuntimeStore.getState().capture([{ name, value: picked.value, secret }]);
+
+    if (target !== SESSION_TARGET) {
+      try {
+        await captureToEnvironment(target, name, picked.value, secret);
+        await useLibraryStore.getState().refreshEnvironments();
+      } catch {
+        // The runtime scope above already has it, so it works now and is gone
+        // at the next start. Reporting a flat failure over a value the user can
+        // see working is what makes this look broken rather than partial.
+        toast.show(
+          `${name} kept for this session only — could not be written to the environment`,
+          "warning",
+        );
+        return;
+      }
+    }
+
+    if (alsoAddRule && tabId) {
+      updateRequest(tabId, (req) => {
+        const tests = req.tests ?? emptyTests();
+        return {
+          ...req,
+          tests: {
+            ...tests,
+            captureTarget: target,
+            // Replacing any rule already feeding this variable, so clicking the
+            // same field twice does not leave two rules fighting over it.
+            captures: [
+              ...tests.captures.filter((c) => c.variable !== name),
+              {
+                id: nanoid(8),
+                enabled: true,
+                source: "json" as const,
+                path: picked.path,
+                variable: name,
+                secret,
+              },
+            ],
+          },
+        };
+      });
+    }
+
+    toast.show(secret ? `${name} saved as a secret` : `${name} saved`, "info");
+  };
 
   const copyBody = async () => {
     if (!result) return;
@@ -297,11 +419,75 @@ export function ResponseViewer({
                 text={displayed}
                 language={showPretty && prettyBody ? "json" : "text"}
                 wrap={wrap && canWrap}
+                onTokenContextMenu={spanIndex ? openValueMenu : undefined}
               />
             )}
           </>
         )}
       </div>
+
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={valueMenuItems(menu, setDialog, copyToClipboard)}
+        />
+      )}
+
+      {dialog && (
+        <SetVariableDialog
+          request={dialog}
+          onCancel={() => setDialog(null)}
+          onConfirm={(name, target, secret, alsoAddRule) => {
+            void confirmSetVariable(name, target, secret, alsoAddRule);
+          }}
+        />
+      )}
     </div>
   );
+}
+
+/**
+ * The four things worth doing with a value picked out of a response.
+ *
+ * A name that reads like a credential pre-selects Secret, so the common case —
+ * right-clicking `access_token` — does the safe thing without being asked.
+ */
+function valueMenuItems(
+  menu: { path: string; value: string },
+  setDialog: (request: SetVariableRequest) => void,
+  copy: (text: string, what: string) => void,
+): MenuItem[] {
+  const suggestedName = suggestName(menu.path);
+  const open = (secret: boolean) =>
+    setDialog({ path: menu.path, value: menu.value, suggestedName, secret });
+
+  return [
+    {
+      id: "copy-value",
+      label: "Copy Value",
+      icon: <Copy size={13} />,
+      onClick: () => copy(menu.value, "Value"),
+    },
+    {
+      id: "copy-path",
+      label: "Copy JSON Path",
+      icon: <Braces size={13} />,
+      onClick: () => copy(menu.path, "JSON path"),
+    },
+    { id: "divider", label: "", divider: true, onClick: () => {} },
+    {
+      id: "set-variable",
+      label: "Set as Variable",
+      icon: <Variable size={13} />,
+      onClick: () => open(looksSensitive(suggestedName)),
+    },
+    {
+      id: "set-secret",
+      label: "Set as Secret Variable",
+      icon: <KeyRound size={13} />,
+      onClick: () => open(true),
+    },
+  ];
 }

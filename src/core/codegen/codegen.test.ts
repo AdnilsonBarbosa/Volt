@@ -322,6 +322,36 @@ describe("secrets", () => {
     expect(output).not.toContain("YOUR_TOKEN");
   });
 
+  it("generates the collection's auth for a request that inherits", () => {
+    // The collection's credential is in the OS vault, so what arrives here is
+    // blank. Emitting nothing would produce code that silently fails to
+    // authenticate; the placeholder says where the token goes.
+    const auth: AuthConfig = { ...emptyAuth(), type: "inherit" };
+    const inherited: AuthConfig = { ...emptyAuth(), type: "bearer" };
+    const result = generateCode(request({ auth }), "curl", { mode: "keep", inherited });
+
+    expect(result.code).toContain("Authorization");
+    expect(result.code).toContain("YOUR_TOKEN");
+    expect(result.request.containsSecretPlaceholder).toBe(true);
+  });
+
+  it("keeps a collection's variable reference as written", () => {
+    const auth: AuthConfig = { ...emptyAuth(), type: "inherit" };
+    const inherited: AuthConfig = { ...emptyAuth(), type: "bearer", token: "{{token}}" };
+    const output = code(request({ auth }), "curl", { mode: "keep", inherited });
+
+    expect(output).toContain("{{token}}");
+    expect(output).not.toContain("YOUR_TOKEN");
+  });
+
+  it("generates no authorization when there is nothing to inherit", () => {
+    const auth: AuthConfig = { ...emptyAuth(), type: "inherit" };
+    expect(code(request({ auth }), "curl", { mode: "keep" })).not.toContain("Authorization");
+    expect(
+      code(request({ auth }), "curl", { mode: "keep", inherited: emptyAuth() }),
+    ).not.toContain("Authorization");
+  });
+
   it("leaves an unknown variable visible rather than blanking it", () => {
     const output = code(request({ url: "{{missing}}/users" }), "curl", resolve);
     expect(output).toContain("{{missing}}");

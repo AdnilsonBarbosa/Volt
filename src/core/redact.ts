@@ -61,6 +61,11 @@ export function placeholderAuth(auth: AuthConfig): AuthConfig {
     password: swap("password", auth.password),
     token: swap("token", auth.token),
     apiKeyValue: swap("apiKeyValue", auth.apiKeyValue),
+    // The OAuth 2.0 client secret is a credential like the others, and it is
+    // the one that would otherwise reach a shared document in full.
+    ...(auth.oauth2
+      ? { oauth2: { ...auth.oauth2, clientSecret: swap("clientSecret", auth.oauth2.clientSecret) } }
+      : {}),
   };
 }
 
@@ -71,6 +76,7 @@ export function hasLiteralCredentials(rows: KeyValue[], auth: AuthConfig): boole
     rows.some((row) => replaced(row.key, row.value)) ||
     replaced("password", auth.password) ||
     replaced("token", auth.token) ||
-    replaced("apiKeyValue", auth.apiKeyValue)
+    replaced("apiKeyValue", auth.apiKeyValue) ||
+    replaced("clientSecret", auth.oauth2?.clientSecret ?? "")
   );
 }

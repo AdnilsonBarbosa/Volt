@@ -104,6 +104,8 @@ fn the_migration_creates_the_indexes_the_queries_rely_on() {
         vec![
             "idx_collections_workspace",
             "idx_env_vars_environment",
+            "idx_environments_collection",
+            "idx_environments_kind",
             "idx_environments_workspace",
             "idx_folders_collection",
             "idx_folders_parent",
@@ -342,6 +344,7 @@ fn a_saved_request_round_trips_every_field() {
         body_type: "json".into(),
         raw: r#"{"name":"volt"}"#.into(),
         form: vec![],
+        graphql_variables: String::new(),
     };
     input.settings = RequestSettings {
         timeout_ms: 12_000,
@@ -360,6 +363,44 @@ fn a_saved_request_round_trips_every_field() {
     assert_eq!(loaded.body.raw, r#"{"name":"volt"}"#);
     assert_eq!(loaded.settings.timeout_ms, 12_000);
     assert_eq!(loaded.settings.follow_redirects, false);
+}
+
+#[test]
+fn a_graphql_body_keeps_its_query_and_its_variables() {
+    // The two halves are separate columns of one JSON blob; storing only the
+    // query is how a request comes back with its variables silently emptied.
+    let db = db();
+    let (_, collection) = seed(&db);
+
+    let mut input = request_input(&collection.id, None, "Search");
+    input.body = StoredBody {
+        body_type: "graphql".into(),
+        raw: "query($term: String!) { search(term: $term) { id } }".into(),
+        form: vec![],
+        graphql_variables: r#"{"term": "volt"}"#.into(),
+    };
+
+    let saved = db.with_connection(|c| requests::create(c, store(), &input)).unwrap();
+    let loaded = db.with_connection(|c| requests::get(c, &saved.id)).unwrap();
+
+    assert_eq!(loaded.body.body_type, "graphql");
+    assert_eq!(
+        loaded.body.raw,
+        "query($term: String!) { search(term: $term) { id } }"
+    );
+    assert_eq!(loaded.body.graphql_variables, r#"{"term": "volt"}"#);
+}
+
+#[test]
+fn a_body_stored_before_graphql_existed_still_loads() {
+    // The column holds JSON written by an older build, with no
+    // `graphqlVariables` key at all. Serde must default it rather than refuse
+    // the row and make the request unopenable.
+    let stored: StoredBody =
+        serde_json::from_str(r#"{"type":"json","raw":"{}","form":[]}"#).unwrap();
+
+    assert_eq!(stored.body_type, "json");
+    assert_eq!(stored.graphql_variables, "");
 }
 
 #[test]
@@ -1037,6 +1078,7 @@ fn tests_fixture() -> StoredTests {
             variable: "token".into(),
             secret: true,
         }],
+        capture_target: "env-dev".into(),
     }
 }
 
@@ -1059,6 +1101,27 @@ fn a_requests_assertions_and_captures_survive_a_round_trip() {
         .unwrap();
 
     assert_eq!(reloaded.tests, tests_fixture());
+}
+
+#[test]
+fn the_environment_a_capture_writes_to_survives_a_round_trip() {
+    // Dropping this on the way to storage is invisible until the next send:
+    // the rule still runs, the value still lands in memory, and the
+    // environment variable the user pointed it at is never written.
+    let db = db();
+    let saved = db
+        .with_connection(|conn| {
+            let workspace = workspaces::ensure_default(conn)?;
+            let collection = collections::create(conn, &workspace.id, "API", "")?;
+
+            let mut input = request_input(&collection.id, None, "Login");
+            input.tests = tests_fixture();
+            let saved = requests::create(conn, store(), &input)?;
+            requests::get(conn, &saved.id)
+        })
+        .unwrap();
+
+    assert_eq!(saved.tests.capture_target, "env-dev");
 }
 
 #[test]

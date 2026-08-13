@@ -21,9 +21,13 @@ function variable(patch: Partial<EnvironmentVariable> & { name: string }): Envir
   };
 }
 
-function environment(variables: EnvironmentVariable[], name = "Local"): Environment {
+function environment(
+  variables: EnvironmentVariable[],
+  name = "Local",
+  id = "e1",
+): Environment {
   return {
-    id: "e1",
+    id,
     workspaceId: "ws",
     name,
     sortOrder: 0,
@@ -150,11 +154,101 @@ describe("lookup", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Layers
+//
+// The arrangement Postman uses, and the answer to "I have two environments and
+// cannot select both": a value that belongs to a collection lives on the
+// collection, so two collections share one environment without switching.
+// ---------------------------------------------------------------------------
+
+describe("layers", () => {
+  const globals = environment(
+    [variable({ name: "userAgent", value: "Volt" }), variable({ name: "baseUrl", value: "https://everywhere" })],
+    "Globals",
+    "g1",
+  );
+
+  const shared = environment([variable({ name: "token", value: "t-123", secret: true })], "Dev", "e-dev");
+
+  it("gives each collection its own baseUrl under one shared environment", () => {
+    const collectionA = environment([variable({ name: "baseUrl", value: "https://a.dev" })], "A", "c-a");
+    const collectionB = environment([variable({ name: "baseUrl", value: "https://b.dev" })], "B", "c-b");
+
+    expect(lookupVariable("baseUrl", { globals, collection: collectionA, environment: shared }).variable?.value)
+      .toBe("https://a.dev");
+    expect(lookupVariable("baseUrl", { globals, collection: collectionB, environment: shared }).variable?.value)
+      .toBe("https://b.dev");
+
+    // And the shared value is the same for both — nothing was switched.
+    for (const collection of [collectionA, collectionB]) {
+      expect(lookupVariable("token", { globals, collection, environment: shared }).state).toBe("secret");
+    }
+  });
+
+  it("resolves the environment over the collection over the globals", () => {
+    const collection = environment([variable({ name: "baseUrl", value: "https://collection" })], "A", "c-a");
+    const selected = environment([variable({ name: "baseUrl", value: "https://environment" })], "Dev", "e-dev");
+
+    expect(lookupVariable("baseUrl", { globals, collection, environment: selected }).variable?.value)
+      .toBe("https://environment");
+    expect(lookupVariable("baseUrl", { globals, collection, environment: null }).variable?.value)
+      .toBe("https://collection");
+    expect(lookupVariable("baseUrl", { globals, environment: null }).variable?.value)
+      .toBe("https://everywhere");
+  });
+
+  it("says which layer the value came from, so the chip can be read", () => {
+    const collection = environment([variable({ name: "apiKey", value: "k" })], "A", "c-a");
+
+    expect(lookupVariable("apiKey", { globals, collection, environment: shared }).environmentName)
+      .toBe("Collection variables");
+    expect(lookupVariable("userAgent", { globals, collection, environment: shared }).environmentName)
+      .toBe("Globals");
+    expect(lookupVariable("token", { globals, collection, environment: shared }).environmentName)
+      .toBe("Dev");
+  });
+
+  it("falls through a disabled collection variable to the layer beneath", () => {
+    const collection = environment(
+      [variable({ name: "baseUrl", value: "https://off", enabled: false })],
+      "A",
+      "c-a",
+    );
+
+    const result = lookupVariable("baseUrl", { globals, collection, environment: null });
+    expect(result.variable?.value).toBe("https://everywhere");
+    expect(result.environmentName).toBe("Globals");
+  });
+
+  it("still lets a capture win over every layer", () => {
+    const collection = environment([variable({ name: "baseUrl", value: "https://a.dev" })], "A", "c-a");
+
+    const result = lookupVariable("baseUrl", {
+      globals,
+      collection,
+      environment: shared,
+      captured: { baseUrl: { value: "https://captured", secret: false } },
+    });
+    expect(result.captured?.value).toBe("https://captured");
+  });
+});
+
 describe("available names", () => {
   it("lists enabled variables and captures, sorted, without duplicates", () => {
     expect(
       variableNames({ ...sources, captured: { token: { value: "x", secret: true } } }),
     ).toEqual(["baseUrl", "numeroProcesso", "token"]);
+  });
+
+  it("offers a name from any layer, and each one only once", () => {
+    const names = variableNames({
+      globals: environment([variable({ name: "userAgent" }), variable({ name: "baseUrl" })], "Globals", "g1"),
+      collection: environment([variable({ name: "baseUrl" }), variable({ name: "apiKey" })], "A", "c-a"),
+      environment: environment([variable({ name: "token" })], "Dev", "e-dev"),
+    });
+
+    expect(names).toEqual(["apiKey", "baseUrl", "token", "userAgent"]);
   });
 
   it("is empty with no environment and no captures", () => {

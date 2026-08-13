@@ -100,8 +100,13 @@ export interface Lookup {
 }
 
 export interface LookupSources {
+  /** On everywhere, selected never. The bottom layer. */
+  globals?: Environment | null;
+  /** On for the open request's collection. Beats the globals. */
+  collection?: Environment | null;
+  /** The one selected. Beats both layers under it. */
   environment: Environment | null;
-  /** Values captured from responses, by name. */
+  /** Values captured from responses, by name. Beat everything. */
   captured?: Record<string, { value: string; secret: boolean }>;
 }
 
@@ -122,28 +127,43 @@ export function lookupVariable(name: string, sources: LookupSources): Lookup {
     };
   }
 
-  const variable =
-    sources.environment?.variables.find((v) => v.name === name && v.enabled) ?? null;
+  // Highest layer first, so what is reported is what would actually be sent.
+  // The same order the backend resolves in: environment over collection over
+  // globals.
+  const layers: { source: Environment | null | undefined; label: string }[] = [
+    { source: sources.environment, label: sources.environment?.name ?? "Environment" },
+    { source: sources.collection, label: "Collection variables" },
+    { source: sources.globals, label: "Globals" },
+  ];
 
-  if (!variable) {
-    return { state: "unresolved", variable: null, captured: null, environmentName: null };
+  for (const layer of layers) {
+    const variable = layer.source?.variables.find((v) => v.name === name && v.enabled);
+    if (!variable) continue;
+
+    return {
+      state: variable.secret ? "secret" : "resolved",
+      variable,
+      captured: null,
+      // Which layer it came from, not only which environment — with layers,
+      // "where is this value from" is the question worth answering.
+      environmentName: layer.label,
+    };
   }
 
-  return {
-    state: variable.secret ? "secret" : "resolved",
-    variable,
-    captured: null,
-    environmentName: sources.environment?.name ?? null,
-  };
+  return { state: "unresolved", variable: null, captured: null, environmentName: null };
 }
 
-/** Names a user could pick from, for autocomplete. */
+/** Names a user could pick from, for autocomplete — from every layer. */
 export function variableNames(sources: LookupSources): string[] {
   const names = new Set<string>();
-  for (const variable of sources.environment?.variables ?? []) {
-    if (variable.enabled && variable.name !== "") names.add(variable.name);
+
+  for (const layer of [sources.globals, sources.collection, sources.environment]) {
+    for (const variable of layer?.variables ?? []) {
+      if (variable.enabled && variable.name !== "") names.add(variable.name);
+    }
   }
   for (const name of Object.keys(sources.captured ?? {})) names.add(name);
+
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 

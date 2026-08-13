@@ -43,9 +43,11 @@ fn spec(url: &str) -> RequestSpec {
             body_type: BodyType::None,
             raw: None,
             form: None,
+            graphql_variables: None,
         },
         timeout_ms: Some(30_000),
         follow_redirects: Some(true),
+        digest: None,
     }
 }
 
@@ -715,4 +717,200 @@ fn crate_app_state_set(
     env_id: &str,
 ) -> Result<(), volt_lib::storage::StorageError> {
     volt_lib::storage::app_state::set(conn, "activeEnvironmentId", env_id)
+}
+
+// ---------------------------------------------------------------------------
+// Variable layers
+//
+// One active environment is only a constraint when it is the only place a
+// value can live. These hold the order that makes it enough.
+// ---------------------------------------------------------------------------
+
+/// A workspace with two collections, for the case the layers exist to solve.
+fn two_collections() -> (Db, SecretStore, String, String, String) {
+    let (db, store, workspace) = setup();
+    let a = db
+        .with_connection(|c| collections::create(c, &workspace.id, "Collection A", ""))
+        .unwrap();
+    let b = db
+        .with_connection(|c| collections::create(c, &workspace.id, "Collection B", ""))
+        .unwrap();
+    (db, store, workspace.id, a.id, b.id)
+}
+
+/// Sets one layer's variables from plain pairs.
+fn put(db: &Db, store: &SecretStore, environment_id: &str, pairs: &[(&str, &str)]) {
+    let variables: Vec<EnvironmentVariable> = pairs
+        .iter()
+        .enumerate()
+        .map(|(index, (name, value))| EnvironmentVariable {
+            id: new_id(),
+            name: (*name).into(),
+            value: (*value).into(),
+            secret: false,
+            enabled: true,
+            sort_order: index as i64,
+            secret_dirty: false,
+        })
+        .collect();
+
+    db.with_connection(|c| environments::set_variables(c, store, environment_id, &variables))
+        .unwrap();
+}
+
+#[test]
+fn one_environment_is_enough_once_there_are_layers() {
+    // Two collections, each with its own baseUrl, one shared environment, and
+    // nothing to switch between them. This is the whole point.
+    let (db, store, workspace, a, b) = two_collections();
+
+    let globals = db.with_connection(|c| environments::globals(c, &workspace)).unwrap();
+    put(&db, &store, &globals.id, &[("timeout", "30"), ("baseUrl", "https://fallback")]);
+
+    let vars_a = db.with_connection(|c| environments::collection_variables(c, &a)).unwrap();
+    put(&db, &store, &vars_a.id, &[("baseUrl", "https://a.dev")]);
+
+    let vars_b = db.with_connection(|c| environments::collection_variables(c, &b)).unwrap();
+    put(&db, &store, &vars_b.id, &[("baseUrl", "https://b.dev")]);
+
+    let dev = db.with_connection(|c| environments::create(c, &workspace, "Dev")).unwrap();
+    put(&db, &store, &dev.id, &[("token", "t-123")]);
+
+    let resolve = |collection: &str| {
+        db.with_connection(|c| {
+            environments::layered_variable_set(
+                c,
+                &store,
+                Some(&workspace),
+                Some(collection),
+                Some(&dev.id),
+            )
+        })
+        .unwrap()
+    };
+
+    let for_a = resolve(&a);
+    let for_b = resolve(&b);
+
+    assert_eq!(for_a.get("baseUrl").unwrap().value, "https://a.dev");
+    assert_eq!(for_b.get("baseUrl").unwrap().value, "https://b.dev");
+
+    // And what is shared reaches both.
+    assert_eq!(for_a.get("token").unwrap().value, "t-123");
+    assert_eq!(for_b.get("token").unwrap().value, "t-123");
+    assert_eq!(for_a.get("timeout").unwrap().value, "30");
+}
+
+#[test]
+fn the_environment_beats_the_collection_which_beats_the_globals() {
+    let (db, store, workspace, collection, _) = two_collections();
+
+    let globals = db.with_connection(|c| environments::globals(c, &workspace)).unwrap();
+    put(&db, &store, &globals.id, &[("who", "globals")]);
+
+    let layer = db
+        .with_connection(|c| environments::collection_variables(c, &collection))
+        .unwrap();
+    put(&db, &store, &layer.id, &[("who", "collection")]);
+
+    let dev = db.with_connection(|c| environments::create(c, &workspace, "Dev")).unwrap();
+    put(&db, &store, &dev.id, &[("who", "environment")]);
+
+    let who = |c: Option<&str>, e: Option<&str>| {
+        db.with_connection(|conn| {
+            environments::layered_variable_set(conn, &store, Some(&workspace), c, e)
+        })
+        .unwrap()
+        .get("who")
+        .unwrap()
+        .value
+        .clone()
+    };
+
+    assert_eq!(who(None, None), "globals");
+    assert_eq!(who(Some(&collection), None), "collection");
+    assert_eq!(who(Some(&collection), Some(&dev.id)), "environment");
+    assert_eq!(who(None, Some(&dev.id)), "environment");
+}
+
+#[test]
+fn a_layer_that_was_never_used_contributes_nothing() {
+    // A request sent before any of this was set up must still go out.
+    let (db, store, workspace, collection, _) = two_collections();
+
+    let set = db
+        .with_connection(|c| {
+            environments::layered_variable_set(c, &store, Some(&workspace), Some(&collection), None)
+        })
+        .unwrap();
+
+    assert!(set.get("anything").is_none());
+}
+
+#[test]
+fn the_layers_never_appear_in_the_environment_picker() {
+    // They are layers under the selection, not things to select.
+    let (db, _store, workspace, collection, _) = two_collections();
+
+    db.with_connection(|c| environments::globals(c, &workspace)).unwrap();
+    db.with_connection(|c| environments::collection_variables(c, &collection)).unwrap();
+    db.with_connection(|c| environments::create(c, &workspace, "Dev")).unwrap();
+
+    let listed = db.with_connection(|c| environments::list(c, &workspace)).unwrap();
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].name, "Dev");
+}
+
+#[test]
+fn asking_for_a_layer_twice_returns_the_same_one() {
+    // Created on demand, so a second call must not make a second row and lose
+    // whatever the first one held.
+    let (db, store, workspace, collection, _) = two_collections();
+
+    let first = db.with_connection(|c| environments::globals(c, &workspace)).unwrap();
+    put(&db, &store, &first.id, &[("kept", "yes")]);
+    let second = db.with_connection(|c| environments::globals(c, &workspace)).unwrap();
+
+    assert_eq!(first.id, second.id);
+    assert_eq!(second.variables.len(), 1);
+
+    let a = db.with_connection(|c| environments::collection_variables(c, &collection)).unwrap();
+    let b = db.with_connection(|c| environments::collection_variables(c, &collection)).unwrap();
+    assert_eq!(a.id, b.id);
+}
+
+#[test]
+fn a_secret_in_a_layer_still_comes_from_the_vault() {
+    let (db, store, workspace, _, _) = two_collections();
+
+    let globals = db.with_connection(|c| environments::globals(c, &workspace)).unwrap();
+    db.with_connection(|c| {
+        environments::set_variables(
+            c,
+            &store,
+            &globals.id,
+            &[EnvironmentVariable {
+                id: new_id(),
+                name: "apiKey".into(),
+                value: "k-secret".into(),
+                secret: true,
+                enabled: true,
+                sort_order: 0,
+                secret_dirty: true,
+            }],
+        )
+    })
+    .unwrap();
+
+    let stored = db.with_connection(|c| environments::variables_of(c, &globals.id)).unwrap();
+    assert_eq!(stored[0].value, "", "a secret must not be in the database");
+
+    let set = db
+        .with_connection(|c| {
+            environments::layered_variable_set(c, &store, Some(&workspace), None, None)
+        })
+        .unwrap();
+    assert_eq!(set.get("apiKey").unwrap().value, "k-secret");
+    assert!(set.get("apiKey").unwrap().secret);
 }

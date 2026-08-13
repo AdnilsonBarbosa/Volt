@@ -37,7 +37,9 @@ reqwest = { version = "0.12", default-features = false, features = [
     # so corporate/self-signed roots installed on the machine keep working.
     "rustls-tls-native-roots",
 ] }
-tokio = { version = "1", features = ["time", "sync", "macros", "rt"] }
+# `process` drives the installed `git`; `time` gives those calls a deadline so
+# an unreachable remote cannot wedge the app.
+tokio = { version = "1", features = ["time", "sync", "macros", "rt", "process"] }
 futures-util = "0.3"
 http = "1"
 mime = "0.3"
@@ -48,6 +50,11 @@ tauri-plugin-window-state = "2.4.1"
 # picker is the only way to attach a file the user actually chose.
 tauri-plugin-dialog = "2"
 base64 = "0.22"
+# Digest authentication and PKCE. Both RustCrypto, MIT OR Apache-2.0, no
+# transitive C code. MD5 is here because RFC 7616 requires it for interop, not
+# because anything of ours relies on it for security.
+sha2 = "0.10"
+md-5 = "0.10"
 
 # Secret storage delegates to the platform's own credential vault. The backend
 # is selected per target so a Windows build never pulls in D-Bus, and a Linux

@@ -40,6 +40,19 @@ export function describeAuth(auth: AuthConfig): string {
       const user = safeValue("username", auth.username);
       return user ? `Basic authentication, username \`${user}\`` : "Basic authentication";
     }
+    case "digest": {
+      const user = safeValue("username", auth.username);
+      return user
+        ? `Digest authentication, username \`${user}\``
+        : "Digest authentication (challenge-response)";
+    }
+    case "oauth2": {
+      const scope = auth.oauth2?.scope?.trim();
+      const grant = auth.oauth2?.grant === "password" ? "password" : "client credentials";
+      return scope
+        ? `OAuth 2.0 (${grant} grant), scope \`${scope}\``
+        : `OAuth 2.0 (${grant} grant)`;
+    }
     case "bearer":
       return isTemplate(auth.token)
         ? `Bearer token (\`${auth.token}\`)`
@@ -57,16 +70,19 @@ export function describeAuth(auth: AuthConfig): string {
 }
 
 export interface DocBody {
-  kind: "none" | "json" | "text" | "form" | "urlencoded";
+  kind: "none" | "json" | "graphql" | "text" | "form" | "urlencoded";
   label: string;
-  /** Empty for `none`. */
+  /** Empty for `none`. For GraphQL this is the query. */
   text: string;
   /** Set for the two form types. */
   rows: DocRow[];
+  /** The GraphQL variables document, when there is one. */
+  variables?: string;
 }
 
 const BODY_LABELS: Record<string, string> = {
   json: "JSON",
+  graphql: "GraphQL",
   text: "Text",
   form: "Multipart form",
   urlencoded: "Form URL-encoded",
@@ -78,6 +94,19 @@ function body(request: ExportRequest): DocBody {
 
   if (type === "form" || type === "urlencoded") {
     return { kind: type, label: BODY_LABELS[type], text: "", rows: rows(form) };
+  }
+
+  if (type === "graphql") {
+    // The variables are documented beside the query rather than merged into
+    // it: a reader needs to see which inputs the operation takes.
+    const variables = (request.body.graphqlVariables ?? "").trim();
+    return {
+      kind: "graphql",
+      label: BODY_LABELS.graphql,
+      text: raw,
+      rows: [],
+      ...(variables === "" ? {} : { variables }),
+    };
   }
 
   return { kind: type, label: BODY_LABELS[type] ?? "Text", text: raw, rows: [] };

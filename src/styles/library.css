@@ -1305,6 +1305,21 @@
   text-overflow: ellipsis;
 }
 
+/* Twenty-two features read as a wall in one list. The grouping is the
+   structure of the app itself, not decoration. */
+.settings-capability-group + .settings-capability-group {
+  margin-top: var(--space-5);
+}
+
+.settings-group-name {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
 .settings-capabilities {
   margin: 0;
   padding: 0;

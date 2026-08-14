@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { CAPABILITIES, can, capabilitiesFor, whyNot, type Capability } from "./capabilities";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  CAPABILITIES,
+  GROUP_ORDER,
+  can,
+  capabilitiesFor,
+  capabilitiesInGroup,
+  whyNot,
+  type Capability,
+} from "./capabilities";
 
 const ALL = Object.keys(CAPABILITIES) as Capability[];
 
@@ -73,5 +83,86 @@ describe("the table itself", () => {
   it("puts team features above pro", () => {
     expect(CAPABILITIES.teamWorkspaces.minimumPlan).toBe("team");
     expect(can("teamWorkspaces", "pro")).toBe(false);
+  });
+
+  it("names the features built since the first beta", () => {
+    // Each of these shipped while this table said nothing about it, which is
+    // how the About screen came to describe an app that no longer existed.
+    for (const capability of [
+      "graphql",
+      "advancedAuth",
+      "networkOptions",
+      "variableLayers",
+      "fileCollections",
+      "gitIntegration",
+      "dataDrivenRuns",
+    ] as Capability[]) {
+      expect(ALL, `${capability} is missing`).toContain(capability);
+      expect(can(capability, "free"), `${capability} should be usable`).toBe(true);
+    }
+  });
+});
+
+describe("grouping", () => {
+  it("puts every capability in exactly one group, and every group in the order", () => {
+    const grouped = GROUP_ORDER.flatMap(capabilitiesInGroup);
+    expect([...grouped].sort()).toEqual([...ALL].sort());
+    expect(grouped.length).toBe(ALL.length);
+  });
+
+  it("keeps the unbuilt features together, so nothing planned hides among the real", () => {
+    const planned = capabilitiesInGroup("Planned");
+    for (const capability of ALL.filter((c) => !CAPABILITIES[c].implemented)) {
+      expect(planned).toContain(capability);
+    }
+    for (const capability of planned) {
+      expect(CAPABILITIES[capability].implemented, capability).toBe(false);
+    }
+  });
+
+  it("puts Planned last, because it is the part that is not there", () => {
+    expect(GROUP_ORDER[GROUP_ORDER.length - 1]).toBe("Planned");
+  });
+});
+
+/**
+ * Rust owns the plan; this file mirrors it so the UI can render without a
+ * round trip. Two tables holding one truth is exactly how the About screen
+ * fell behind the app in the first place, so they are compared here rather
+ * than trusted to stay in step.
+ */
+describe("against the Rust table", () => {
+  const source = readFileSync(
+    resolve(__dirname, "../../src-tauri/src/license.rs"),
+    "utf8",
+  );
+
+  /** The `ALL` list in license.rs, as camelCase names. */
+  const rustNames = (): string[] => {
+    const block = source.slice(
+      source.indexOf("pub const ALL:"),
+      source.indexOf("];", source.indexOf("pub const ALL:")),
+    );
+    return [...block.matchAll(/Capability::(\w+)/g)]
+      .map((match) => match[1])
+      .map((name) => name.charAt(0).toLowerCase() + name.slice(1));
+  };
+
+  it("finds the Rust list, so the comparison below is not vacuous", () => {
+    expect(rustNames().length).toBeGreaterThan(10);
+  });
+
+  it("names exactly the same capabilities on both sides", () => {
+    expect([...rustNames()].sort()).toEqual([...ALL].sort());
+  });
+
+  it("agrees on which ones are not built", () => {
+    // In Rust an unbuilt capability is the `false` in its spec() arm.
+    const unbuiltInRust = [...source.matchAll(/^\s{12}(\w+) => \(Plan::\w+, false\),/gm)]
+      .map((match) => match[1])
+      .map((name) => name.charAt(0).toLowerCase() + name.slice(1));
+
+    const unbuiltHere = ALL.filter((c) => !CAPABILITIES[c].implemented);
+    expect([...unbuiltInRust].sort()).toEqual([...unbuiltHere].sort());
   });
 });

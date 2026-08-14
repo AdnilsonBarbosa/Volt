@@ -67,6 +67,20 @@ pub enum Capability {
     ApiDocumentation,
     /// Write a collection out as a file.
     ExportCollections,
+    /// A GraphQL query with its variables.
+    Graphql,
+    /// Digest, and the OAuth 2.0 grants that need no browser.
+    AdvancedAuth,
+    /// Proxy, client certificates, cookie jar.
+    NetworkOptions,
+    /// Globals and a collection's own variables, under the environment.
+    VariableLayers,
+    /// A collection written out as a folder of files.
+    FileCollections,
+    /// Status, commit, pull and push on the collections folder.
+    GitIntegration,
+    /// One run per row of a data file.
+    DataDrivenRuns,
 
     // --- Named, not built ------------------------------------------------
     /// Ask a model to draft or explain a request.
@@ -78,26 +92,45 @@ pub enum Capability {
 }
 
 impl Capability {
+    /// The plan a capability needs, and whether it exists yet.
+    ///
+    /// One exhaustive match, with no wildcard arm on purpose: adding a
+    /// capability then fails to compile until it has been classified. The
+    /// previous shape — three separate lists naming the same capabilities —
+    /// drifted exactly as you would expect, and a shipped feature sat in the
+    /// enum for weeks while the app reported it as not built.
+    const fn spec(self) -> (Plan, bool) {
+        use Capability::*;
+        match self {
+            SendRequests => (Plan::Free, true),
+            Collections => (Plan::Free, true),
+            Environments => (Plan::Free, true),
+            History => (Plan::Free, true),
+            ImportFiles => (Plan::Free, true),
+            GenerateCode => (Plan::Free, true),
+            ImportCode => (Plan::Free, true),
+            LocalSecrets => (Plan::Free, true),
+            CollectionRunner => (Plan::Free, true),
+            TestAutomation => (Plan::Free, true),
+            ApiDocumentation => (Plan::Free, true),
+            ExportCollections => (Plan::Free, true),
+            Graphql => (Plan::Free, true),
+            AdvancedAuth => (Plan::Free, true),
+            NetworkOptions => (Plan::Free, true),
+            VariableLayers => (Plan::Free, true),
+            FileCollections => (Plan::Free, true),
+            GitIntegration => (Plan::Free, true),
+            DataDrivenRuns => (Plan::Free, true),
+
+            AiAssistant => (Plan::Pro, false),
+            CloudSync => (Plan::Pro, false),
+            TeamWorkspaces => (Plan::Team, false),
+        }
+    }
+
     /// The lowest plan that includes this capability.
     pub fn minimum_plan(self) -> Plan {
-        match self {
-            Capability::SendRequests
-            | Capability::Collections
-            | Capability::Environments
-            | Capability::History
-            | Capability::ImportFiles
-            | Capability::GenerateCode
-            | Capability::ImportCode
-            | Capability::LocalSecrets
-            | Capability::CollectionRunner
-            | Capability::TestAutomation
-            | Capability::ApiDocumentation
-            | Capability::ExportCollections => Plan::Free,
-
-            Capability::AiAssistant | Capability::CloudSync => Plan::Pro,
-
-            Capability::TeamWorkspaces => Plan::Team,
-        }
+        self.spec().0
     }
 
     /// Whether the feature exists at all yet.
@@ -106,21 +139,7 @@ impl Capability {
     /// built" are different messages, and showing the first for the second
     /// would be a lie.
     pub fn is_implemented(self) -> bool {
-        matches!(
-            self,
-            Capability::SendRequests
-                | Capability::Collections
-                | Capability::Environments
-                | Capability::History
-                | Capability::ImportFiles
-                | Capability::GenerateCode
-                | Capability::ImportCode
-                | Capability::LocalSecrets
-                | Capability::CollectionRunner
-                | Capability::TestAutomation
-                | Capability::ApiDocumentation
-                | Capability::ExportCollections
-        )
+        self.spec().1
     }
 
     pub const ALL: &'static [Capability] = &[
@@ -136,6 +155,13 @@ impl Capability {
         Capability::TestAutomation,
         Capability::ApiDocumentation,
         Capability::ExportCollections,
+        Capability::Graphql,
+        Capability::AdvancedAuth,
+        Capability::NetworkOptions,
+        Capability::VariableLayers,
+        Capability::FileCollections,
+        Capability::GitIntegration,
+        Capability::DataDrivenRuns,
         Capability::AiAssistant,
         Capability::CloudSync,
         Capability::TeamWorkspaces,
@@ -252,6 +278,41 @@ mod tests {
         assert!(!allows(Capability::AiAssistant));
     }
 
+    /// `ALL` is the one hand-written list left, and a capability missing from
+    /// it is invisible rather than broken — no compiler error, no failure,
+    /// just a feature the About screen never mentions. Serialising each name
+    /// and checking for duplicates catches a copy-paste; the count above
+    /// catches an omission.
+    #[test]
+    fn every_capability_appears_in_all_exactly_once() {
+        let mut names: Vec<String> = Capability::ALL
+            .iter()
+            .map(|c| serde_json::to_string(c).expect("a name"))
+            .collect();
+        let total = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), total, "a capability is listed twice in ALL");
+    }
+
+    #[test]
+    fn the_features_built_since_the_first_beta_are_named() {
+        // Every one of these shipped without the About screen knowing, which
+        // is the whole reason this list is checked.
+        for capability in [
+            Capability::Graphql,
+            Capability::AdvancedAuth,
+            Capability::NetworkOptions,
+            Capability::VariableLayers,
+            Capability::FileCollections,
+            Capability::GitIntegration,
+            Capability::DataDrivenRuns,
+        ] {
+            assert!(Capability::ALL.contains(&capability), "{capability:?} is not in ALL");
+            assert!(allows(capability), "{capability:?} is built, so it must be usable");
+        }
+    }
+
     #[test]
     fn shipped_capabilities_are_allowed() {
         assert!(allows(Capability::SendRequests));
@@ -266,7 +327,7 @@ mod tests {
     #[test]
     fn every_capability_has_a_plan_and_a_build_status() {
         // A capability missing from ALL would silently never be reported.
-        assert_eq!(Capability::ALL.len(), 15);
+        assert_eq!(Capability::ALL.len(), 22);
         for capability in Capability::ALL {
             let _ = capability.minimum_plan();
             let _ = capability.is_implemented();

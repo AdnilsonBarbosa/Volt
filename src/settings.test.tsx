@@ -332,9 +332,45 @@ describe("about", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "About" }));
 
-    expect(within(dialog).getByText("Send requests")).toBeTruthy();
+    expect(within(dialog).getByText(/send requests/i)).toBeTruthy();
     expect(within(dialog).getByText("AI assistant")).toBeTruthy();
     expect(within(dialog).getAllByText(/not built/i).length).toBeGreaterThan(0);
+  });
+
+  /**
+   * This screen is the only place a user finds out what Volt can do. Seven
+   * features shipped without it saying a word, so what it names is checked.
+   */
+  it("names the features built since the first beta", async () => {
+    const user = await boot();
+    const dialog = await openSettings(user);
+
+    await user.click(within(dialog).getByRole("button", { name: "About" }));
+
+    for (const feature of [
+      /graphql/i,
+      /digest and oauth/i,
+      /proxy, client certificates/i,
+      /global and collection variables/i,
+      /collections stored as files/i,
+      /git: status, commit/i,
+      /data-driven runs/i,
+    ]) {
+      expect(within(dialog).getByText(feature), String(feature)).toBeTruthy();
+    }
+  });
+
+  it("groups them, rather than showing one wall of twenty-two", async () => {
+    const user = await boot();
+    const dialog = await openSettings(user);
+
+    await user.click(within(dialog).getByRole("button", { name: "About" }));
+
+    expect(within(dialog).getByText("Requests and authorization")).toBeTruthy();
+    expect(within(dialog).getByText("Collections and variables")).toBeTruthy();
+    expect(within(dialog).getByText("Running and testing")).toBeTruthy();
+    // Everything unbuilt sits under one heading, at the end.
+    expect(within(dialog).getByText("Planned")).toBeTruthy();
   });
 
   it("says plainly that nothing is withheld", async () => {

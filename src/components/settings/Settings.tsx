@@ -10,7 +10,13 @@ import {
   type ThemeChoice,
 } from "../../store/settingsStore";
 import { useLibraryStore } from "../../store/libraryStore";
-import { CAPABILITIES, PLAN_LABELS, whyNot, type Capability } from "../../core/capabilities";
+import {
+  CAPABILITIES,
+  GROUP_ORDER,
+  PLAN_LABELS,
+  capabilitiesInGroup,
+  whyNot,
+} from "../../core/capabilities";
 import { appInfo, isTauri, type AppInfo } from "../../core/api";
 import {
   clearCookies,
@@ -723,8 +729,6 @@ function AboutSection() {
     appInfo().then(setInfo).catch(() => setInfo(null));
   }, []);
 
-  const capabilities = Object.keys(CAPABILITIES) as Capability[];
-
   return (
     <section className="settings-section">
       <h2>About</h2>
@@ -757,27 +761,39 @@ function AboutSection() {
         </div>
       </dl>
 
+      {/* Grouped, because there are twenty-two of them: a flat list is a wall
+          nobody reads, and this screen exists precisely so people find out
+          what is in here. */}
       <h3 className="settings-subhead">Features</h3>
-      <ul className="settings-capabilities">
-        {capabilities.map((capability) => {
-          const info = CAPABILITIES[capability];
-          const reason = whyNot(capability, plan);
-          return (
-            <li key={capability} className={reason ? "settings-capability-off" : ""}>
-              <span className="settings-capability-icon">
-                {reason ? <X size={12} /> : <Check size={12} />}
-              </span>
-              <span className="settings-capability-label">{info.label}</span>
-              {reason && <span className="settings-capability-reason">{reason}</span>}
-            </li>
-          );
-        })}
-      </ul>
+      {GROUP_ORDER.map((group) => {
+        const inGroup = capabilitiesInGroup(group);
+        if (inGroup.length === 0) return null;
+
+        return (
+          <div className="settings-capability-group" key={group}>
+            <h4 className="settings-group-name">{group}</h4>
+            <ul className="settings-capabilities">
+              {inGroup.map((capability) => {
+                const capabilityInfo = CAPABILITIES[capability];
+                const reason = whyNot(capability, plan);
+                return (
+                  <li key={capability} className={reason ? "settings-capability-off" : ""}>
+                    <span className="settings-capability-icon">
+                      {reason ? <X size={12} /> : <Check size={12} />}
+                    </span>
+                    <span className="settings-capability-label">{capabilityInfo.label}</span>
+                    {reason && <span className="settings-capability-reason">{reason}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
 
       <p className="settings-note">
-        Everything Volt does today is free and works offline. The Pro and Team entries above name
-        features that are planned but not written — there is nothing to buy, and nothing is
-        withheld.
+        Everything Volt does today is free and works offline. The entries under Planned name
+        features that are not written — there is nothing to buy, and nothing is withheld.
       </p>
 
       <p className="settings-note settings-note-quiet">

@@ -1,0 +1,111 @@
+VOLT — END USER LICENCE AGREEMENT
+
+Version 1.0. Applies to Volt 0.1.x.
+
+Volt ("the Software") is the property of Adnilson Barbosa ("the Author").
+Installing or using the Software means you accept this agreement. If you do
+not accept it, do not install the Software.
+
+
+1. WHAT YOU MAY DO
+
+You are granted a personal, non-exclusive, non-transferable licence to install
+and use the Software on any number of computers you own or control, for your
+own work, whether personal or commercial.
+
+You may make copies for backup.
+
+
+2. WHAT YOU MAY NOT DO
+
+You may not:
+
+  (a) sell, rent, lease, sublicense or otherwise distribute the Software,
+      whether alone or as part of another product;
+
+  (b) modify, translate, reverse engineer, decompile or disassemble the
+      Software, or attempt to derive its source code, except where the law
+      expressly permits it despite this clause;
+
+  (c) remove or alter any notice of ownership in the Software;
+
+  (d) use the Software to build a product that competes with it.
+
+
+3. WHAT REMAINS THE AUTHOR'S
+
+The Software is licensed, not sold. The Author keeps all rights in it,
+including copyright. Nothing here transfers ownership of anything.
+
+
+4. YOUR DATA IS YOURS
+
+The Software stores your collections, requests, environments and history on
+your own computer. Credentials you mark as secret are held in your operating
+system's credential store, not in the Software's database.
+
+The Software does not send your data anywhere. It has no telemetry, no
+analytics and no account. Requests go only to the addresses you ask for.
+
+You own everything you create with the Software. This licence gives the
+Author no claim over it.
+
+
+5. OTHER PEOPLE'S CODE
+
+The Software includes open source components, listed with their licences in
+THIRD_PARTY_NOTICES.txt, installed alongside the Software. Those components
+are governed by their own licences, and nothing in this agreement restricts
+any right those licences give you in respect of those components.
+
+
+6. NO WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT.
+
+The Author does not warrant that the Software is free of defects, or that it
+will meet your requirements, or that it will run without interruption.
+
+You are responsible for your own backups. An API client sends the requests you
+give it, including requests that change or delete data on the servers you
+point it at. Check what you are sending before you send it.
+
+
+7. LIMITATION OF LIABILITY
+
+TO THE FULLEST EXTENT PERMITTED BY LAW, THE AUTHOR SHALL NOT BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM OR IN CONNECTION WITH THE SOFTWARE OR ITS USE, INCLUDING ANY LOSS
+OF DATA, LOSS OF PROFIT OR BUSINESS INTERRUPTION.
+
+Nothing in this agreement excludes liability that cannot lawfully be excluded,
+including liability for death or personal injury caused by negligence, or for
+fraud.
+
+Where a consumer law in your country gives you rights that this agreement
+cannot remove, those rights are unaffected.
+
+
+8. IF THIS AGREEMENT ENDS
+
+This licence ends automatically if you breach it. When it ends, stop using the
+Software and remove it from your computers. Sections 3, 6 and 7 continue to
+apply afterwards.
+
+
+9. LAW
+
+This agreement is governed by the law of Cabo Verde. Any dispute goes to the
+courts of Cabo Verde, unless the law of your own country of residence requires
+otherwise.
+
+
+10. THE WHOLE AGREEMENT
+
+This is the entire agreement between you and the Author about the Software. If
+any part of it is held unenforceable, the rest continues to apply.
+
+
+Copyright (c) 2026 Adnilson Barbosa. All rights reserved.

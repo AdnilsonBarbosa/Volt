@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'"
     }
   },
   "bundle": {
@@ -30,6 +30,7 @@
     "publisher": "Volt",
     "copyright": "Copyright © 2026 Volt",
     "category": "DeveloperTool",
+    "licenseFile": "../LICENSE.txt",
     "shortDescription": "A fast API client for developers",
     "longDescription": "Volt is a desktop API client for building, sending and inspecting HTTP requests. It imports Postman collections, OpenAPI documents and cURL commands, generates code in twelve languages, and previews PDF and image responses without leaving the app.",
     "resources": ["../THIRD_PARTY_NOTICES.txt"],

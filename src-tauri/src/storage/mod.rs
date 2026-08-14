@@ -36,12 +36,9 @@ pub fn workspace_tree(
 }
 
 /// Default location of the database file.
+///
+/// Under the data directory, which is deliberately not the directory Volt is
+/// installed into — see [`crate::paths`].
 pub fn default_path() -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from))
-        .or_else(|| {
-            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share"))
-        })?;
-    Some(base.join("Volt").join("volt.db"))
+    Some(crate::paths::data_dir()?.join("volt.db"))
 }

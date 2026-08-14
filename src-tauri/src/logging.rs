@@ -81,13 +81,12 @@ pub fn set_level(level: Level) {
     LEVEL.store(level as u8, Ordering::Relaxed);
 }
 
-/// `%LOCALAPPDATA%\Volt\logs\volt.log` on Windows, `$HOME/.volt/logs` elsewhere.
+/// `%LOCALAPPDATA%\com.volt.api-client\logs\volt.log` on Windows.
+///
+/// Under the data directory rather than beside the installed executable — see
+/// [`crate::paths`] for why those are not the same place.
 pub fn log_file_path() -> Option<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("XDG_DATA_HOME").map(PathBuf::from))
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
-    Some(base.join("Volt").join("logs").join("volt.log"))
+    Some(crate::paths::data_dir()?.join("logs").join("volt.log"))
 }
 
 fn sink() -> Option<&'static Mutex<std::fs::File>> {

@@ -32,6 +32,33 @@ and one capability table deciding what the app may do.
 order; export it as Volt's own format, Postman v2.1 or a cURL script; assert on responses
 and capture values from them; generate Markdown or HTML reference documentation.
 
+**Phase 8 — GraphQL and the harder authorization schemes.** GraphQL as a body type, with
+the query and its variables. RFC 7616 Digest (MD5, MD5-sess, SHA-256, SHA-512-256) and
+the older RFC 2069. OAuth 2.0 client credentials and password grants, with the token held
+in memory and never written down. The authorization code grant with PKCE is not built,
+and is deliberately absent from the dropdown rather than present and broken.
+
+**Phase 9 — Networks that are not simple.** An HTTP or SOCKS5 proxy with a bypass list,
+client certificates over PEM, and a cookie jar that records names and never values.
+
+**Phase 10 — Data-driven runs.** Point the runner at a CSV or JSON file and it runs one
+pass per row, then writes a report.
+
+**Phase 11 — Files and git.** A collection can be written out as a folder of JSON files
+and read back, so it lives in a repository and diffs like code. Volt drives git itself —
+status, commit, pull, push — over the porcelain v2 format, with argv vectors and never a
+shell. Credentials in a remote URL are scrubbed from every message it shows. One
+repository holds the whole collections folder, so a team has one remote rather than one
+per collection.
+
+**Phase 12 — Variable layers.** Globals and a collection's own variables sit underneath
+whichever environment is selected: globals, then collection, then environment, then
+anything captured from a response. This is what makes one active environment enough — two
+collections each keep their own `baseUrl` and share one environment without switching
+between them. Imported collections land their variables where they work: a Postman
+collection's `variable` block and an OpenAPI document's server URL describe the
+collection, not a choice between environments, so they resolve with nothing selected.
+
 Cloud sync, team workspaces and AI assistance are named but not written.
 `ARCHITECTURE.md` says where each would attach and what it would genuinely cost. The UI
 labels them "not built yet" — never "upgrade", because there is nothing to buy.
@@ -230,7 +257,13 @@ Outputs:
 Levels: `ERROR`, `WARN`, `INFO`, `DEBUG`. Default is `DEBUG` in dev builds and `INFO` in
 release; override with the `VOLT_LOG` environment variable.
 
-Log file: `%LOCALAPPDATA%\Volt\logs\volt.log`, rotated at 5 MB.
+Log file: `%LOCALAPPDATA%\com.volt.api-client\logs\volt.log`, rotated at 5 MB.
+
+That directory holds the database too, and is deliberately **not** the directory Volt is
+installed into — the NSIS installer puts the executable in `%LOCALAPPDATA%\Volt`, and
+data sharing a folder with a program is one cleanup routine away from being deleted with
+it. A 0.1.0 Beta database is moved across, with its journal files, the first time a newer
+build starts.
 
 Credentials never reach a log line. `Authorization`, `Cookie`, `X-Api-Key` and anything
 containing `token`, `secret` or `password` are replaced with `<redacted>`; URLs are
@@ -265,4 +298,24 @@ URL — are restricted to developer builds.
 | 5 ✅ | Code generation (12 languages) and code import (8 languages) |
 | 6 ✅ | Settings, themes, capability and licence architecture |
 | 7 ✅ | Collection runner, export (Volt / Postman / cURL), assertions and captures, Markdown and HTML documentation |
-| 6 | Free/Pro capabilities, AI assistant, cloud sync, teams |
+| 8 ✅ | GraphQL bodies, Digest, OAuth 2.0 client credentials and password grants |
+| 9 ✅ | Proxy with bypass list, client certificates, cookie jar |
+| 10 ✅ | Data-driven runs from CSV or JSON, with a report |
+| 11 ✅ | Collections as folders of files, and git: status, commit, pull, push |
+| 12 ✅ | Global and collection variable layers |
+| Next | OAuth 2.0 authorization code grant with PKCE; then AI assistant, cloud sync, teams |
+
+---
+
+## Licence
+
+Volt is proprietary. `LICENSE.txt` holds the terms, and the installer shows them before
+it copies anything.
+
+In short: use it on your own machines, for your own work, personal or commercial;
+do not redistribute it or resell it. Your collections, requests and credentials stay on
+your computer — Volt has no telemetry, no analytics and no account, and everything you
+create with it is yours.
+
+The open source components Volt is built on keep their own licences, listed in
+`THIRD_PARTY_NOTICES.txt`, which is installed alongside the application.

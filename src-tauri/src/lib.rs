@@ -6,6 +6,7 @@ pub mod http;
 pub mod license;
 pub mod logging;
 pub mod oauth;
+pub mod paths;
 pub mod prepare;
 pub mod secrets;
 pub mod security;
@@ -469,6 +470,20 @@ fn build_id() -> String {
 /// window and a clear explanation — not a process that dies on launch. The
 /// existing file is never deleted or recreated to "fix" the problem.
 fn open_storage() -> (Db, StorageStatus) {
+    // Before anything opens the file: 0.1.0 Beta kept the database in the
+    // installation directory, and this moves it out. A no-op on every run but
+    // the first after upgrading.
+    match paths::migrate_legacy_data() {
+        paths::Migration::Moved => {
+            log_info!("storage", "moved the database out of the installation directory")
+        }
+        paths::Migration::Skipped => log_warn!(
+            "storage",
+            "a database already exists in the data directory; the older one was left in place"
+        ),
+        paths::Migration::NothingToDo => {}
+    }
+
     let path = match storage::default_path() {
         Some(path) => path,
         None => {

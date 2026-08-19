@@ -383,14 +383,14 @@ mod tests {
     fn basic_auth_produces_an_authorization_header() {
         let config = AuthConfig {
             auth_type: AuthType::Basic,
-            username: "volt".into(),
+            username: "fogo".into(),
             password: "s3cret".into(),
             ..Default::default()
         };
         let prepared = prepare(&spec("https://api.dev"), &config, &VariableSet::new()).unwrap();
         assert_eq!(
             header_of(&prepared, "authorization").as_deref(),
-            Some("Basic dm9sdDpzM2NyZXQ=")
+            Some("Basic Zm9nbzpzM2NyZXQ=")
         );
     }
 

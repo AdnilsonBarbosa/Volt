@@ -1,5 +1,5 @@
 /**
- * Reads back what `core/export/volt.ts` writes.
+ * Reads back what `core/export/fogo.ts` writes.
  *
  * An export format nobody can open is not a backup, so this is the other half
  * of that file and the round-trip tests hold the two together.
@@ -283,11 +283,22 @@ function readFolder(
  * The `format` field exists precisely so this never has to guess, and so a
  * Postman file is never mistaken for ours.
  */
+/**
+ * Our own marker, and the one used before the application was renamed.
+ *
+ * A file someone exported last month is still their collection. Refusing it
+ * because the product changed name would be a failure of ours, not theirs.
+ */
+const MARKERS = ["fogo.collection", "volt.collection"];
+
+const isOurs = (format: unknown): boolean =>
+  typeof format === "string" && MARKERS.includes(format);
+
 function detect(input: DetectInput): number {
   if (!isObject(input.json)) return 0;
-  if (input.json.format !== "volt.collection") return 0;
+  if (!isOurs(input.json.format)) return 0;
 
-  // A collection folder's `volt.json` carried this same marker in the first
+  // A collection folder's `fogo.json` carried this same marker in the first
   // build that wrote one. It is not an export: it names the collection and
   // holds none of its requests, so claiming it here produced an empty
   // collection with full confidence and no warning.
@@ -295,19 +306,19 @@ function detect(input: DetectInput): number {
 }
 
 function parse(input: DetectInput): ImportResult {
-  if (!isObject(input.json) || input.json.format !== "volt.collection") {
-    throw new ImportError("This is not a Volt collection file.");
+  if (!isObject(input.json) || !isOurs(input.json.format)) {
+    throw new ImportError("This is not a Fogo collection file.");
   }
   // Reachable when the format was forced by hand, which is the one way past
   // `detect`.
   if (!isObject(input.json.collection)) {
     throw new ImportError(
-      "This is the manifest of a Volt collection folder, not an exported collection.",
+      "This is the manifest of a Fogo collection folder, not an exported collection.",
       "Use the folder button above the collection list and choose the folder itself.",
     );
   }
 
-  const result = emptyResult("volt");
+  const result = emptyResult("fogo");
   const warnings = result.warnings;
 
   const version = typeof input.json.version === "number" ? input.json.version : 0;
@@ -315,7 +326,7 @@ function parse(input: DetectInput): ImportResult {
     // Read it anyway — the shape is additive — but say so plainly.
     warnings.push({
       scope: "File",
-      message: `This file was written by a newer version of Volt (format ${version}). Anything it added will not be imported.`,
+      message: `This file was written by a newer version of Fogo (format ${version}). Anything it added will not be imported.`,
     });
   }
 
@@ -362,4 +373,4 @@ function parse(input: DetectInput): ImportResult {
   return result;
 }
 
-export const voltImporter: Importer = { format: "volt", detect, parse };
+export const fogoImporter: Importer = { format: "fogo", detect, parse };

@@ -3,7 +3,7 @@
 `Save to folder…` on a collection writes it out as a directory of small JSON
 files. The folder icon in the sidebar toolbar reads one back in.
 
-**Volt does not implement git — it drives the one you already have.** Every
+**Fogo does not implement git — it drives the one you already have.** Every
 call is `git` itself, run in the collection's folder. That is a decision about
 authentication: your credential helper, SSH agent, personal access token and
 second factor are already set up for `git`, and on Windows that means the
@@ -36,7 +36,7 @@ afterwards — saving again, status, committing — works on that directory.
 
 ```text
 my-api/
-  volt.json                    the collection: name, description, auth, variables
+  fogo.json                    the collection: name, description, auth, variables
   environments/
     dev.json
     staging.json
@@ -47,9 +47,9 @@ my-api/
     02-create-user.json
 ```
 
-`volt.json` calls itself `volt.collection.folder`. That is deliberately not
-`volt.collection`, which belongs to the single-file export — the first build
-gave both the same marker, and dropping a folder's `volt.json` into the import
+`fogo.json` calls itself `fogo.collection.folder`. That is deliberately not
+`fogo.collection`, which belongs to the single-file export — the first build
+gave both the same marker, and dropping a folder's `fogo.json` into the import
 dialog was then claimed with full confidence and produced an empty collection
 without a warning. Folders written by that build are still read.
 
@@ -78,7 +78,7 @@ commit:
 | A secret environment variable | Its name and `"secret": true`, with an empty value. |
 | A plain environment variable | Its value, as typed. |
 
-The collection's own variables are in `volt.json`, under `variables`, by the
+The collection's own variables are in `fogo.json`, under `variables`, by the
 same rules. They belong with the collection rather than in `environments/`
 because they are not something to select: they are on for this collection's
 requests whatever environment is active. This is what lets a repository carry
@@ -91,11 +91,11 @@ never back into the folder.
 
 ## Writing into a folder that is not empty
 
-Volt refuses a folder that holds something it does not recognise. A folder it
+Fogo refuses a folder that holds something it does not recognise. A folder it
 wrote before is rewritten: the files it manages are removed first, so a request
 you deleted disappears from the repository instead of lingering.
 
-"Files it manages" means `volt.json`, `environments/`, any `NN-name.json`, and
+"Files it manages" means `fogo.json`, `environments/`, any `NN-name.json`, and
 any directory containing a `folder.json`. A `README.md`, a `.gitignore`, and
 anything else you put there are left exactly where they are.
 
@@ -118,12 +118,12 @@ in the collection's settings, beside its authorization.
 What it does: shows the branch, how far it has drifted from its remote, and
 every changed file with its state; shows a file's diff; commits; pulls and
 pushes. What it does not do: clone. Point a collection at a folder inside a
-repository you already have, or let Volt initialise one and add the remote with
+repository you already have, or let Fogo initialise one and add the remote with
 git yourself.
 
 Four rules the implementation holds to:
 
-* **No shell.** Every call is an argument vector, so nothing typed into Volt
+* **No shell.** Every call is an argument vector, so nothing typed into Fogo
   is ever concatenated into a command line. Paths go after `--`, so a file
   called `--upload-pack=…` is a file and not an option.
 * **Nothing hangs.** Every call has a deadline — 30 seconds locally, 120 for
@@ -134,7 +134,7 @@ Four rules the implementation holds to:
   `https://user:ghp_x@host` becomes `https://***@host`.
 * **`pull` only fast-forwards.** A merge commit made by a tool nobody was
   watching is how a repository ends up in a state nobody understands. When the
-  two have diverged, Volt says so and leaves it to you.
+  two have diverged, Fogo says so and leaves it to you.
 
 Status is read with `git status --porcelain=v2 --branch`, which exists to be
 parsed, run with `core.quotePath=false` so `pedido-equivalência.json` arrives
@@ -143,8 +143,8 @@ as itself rather than as `"pedido-equival\303\252ncia.json"`.
 ## What is not here yet
 
 The folder is written on request, not kept in step automatically. Editing a
-request in Volt does not update the folder, and editing a file does not update
-Volt — you write it out again, or read it back in. Live two-way sync needs a
+request in Fogo does not update the folder, and editing a file does not update
+Fogo — you write it out again, or read it back in. Live two-way sync needs a
 file watcher and an answer to what happens when both sides change, and neither
 is worth guessing at.
 

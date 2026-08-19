@@ -1,12 +1,12 @@
 [package]
-name = "volt"
+name = "fogo"
 version = "0.1.0"
-description = "Volt - fast and light API client for developers"
-authors = ["Volt"]
+description = "Fogo - fast and light API client for developers"
+authors = ["Fogo"]
 edition = "2021"
 
 [lib]
-name = "volt_lib"
+name = "fogo_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

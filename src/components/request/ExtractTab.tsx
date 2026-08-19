@@ -91,7 +91,7 @@ export function ExtractTab({
           </Select>
           <p className="tests-note extract-target-note">
             {target === SESSION_TARGET
-              ? "Values stay in memory and are gone when Volt closes. Nothing is written to disk."
+              ? "Values stay in memory and are gone when Fogo closes. Nothing is written to disk."
               : "Values are written into that environment. Secrets go to the system credential store, never into the database."}
           </p>
         </div>

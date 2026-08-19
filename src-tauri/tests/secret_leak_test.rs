@@ -11,15 +11,15 @@
 use std::io::Read;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::auth::{AuthConfig, AuthType};
-use volt_lib::http::engine::Engine;
-use volt_lib::http::types::{BodySpec, BodyType, RequestSpec};
-use volt_lib::secrets::SecretStore;
-use volt_lib::storage::models::*;
-use volt_lib::storage::{collections, environments, history, requests, workspaces, Db};
+use fogo_lib::auth::{AuthConfig, AuthType};
+use fogo_lib::http::engine::Engine;
+use fogo_lib::http::types::{BodySpec, BodyType, RequestSpec};
+use fogo_lib::secrets::SecretStore;
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{collections, environments, history, requests, workspaces, Db};
 
 /// The string that must not appear anywhere it should not.
-const SENTINEL: &str = "VOLT_SECRET_RELEASE_TEST_918273";
+const SENTINEL: &str = "FOGO_SECRET_RELEASE_TEST_918273";
 
 /// Reads a whole file as bytes, so a search is not fooled by encoding.
 fn read_bytes(path: &std::path::Path) -> Vec<u8> {
@@ -40,7 +40,7 @@ fn temp_db_path(name: &str) -> std::path::PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     std::env::temp_dir().join(format!(
-        "volt-leak-{}-{}-{name}.db",
+        "fogo-leak-{}-{}-{name}.db",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ))
@@ -201,7 +201,7 @@ async fn history_never_stores_a_credential_that_was_actually_sent() {
         id: "leak-1".into(),
         method: "GET".into(),
         url: format!("http://{addr}/me?api_key={SENTINEL}"),
-        headers: vec![volt_lib::http::types::KeyValue {
+        headers: vec![fogo_lib::http::types::KeyValue {
             key: "Authorization".into(),
             value: format!("Bearer {SENTINEL}"),
             enabled: true,
@@ -279,7 +279,7 @@ async fn a_response_that_echoes_a_credential_is_scrubbed_before_it_is_returned()
         id: "leak-2".into(),
         method: "GET".into(),
         url: format!("http://{addr}/echo"),
-        headers: vec![volt_lib::http::types::KeyValue {
+        headers: vec![fogo_lib::http::types::KeyValue {
             key: "Authorization".into(),
             value: format!("Bearer {SENTINEL}"),
             enabled: true,

@@ -116,7 +116,7 @@ export function BinaryResponse({
           <FileText size={20} />
           <p className="binres-title">This response is no longer held</p>
           <p className="binres-hint">
-            Volt keeps only the most recent few binary responses in memory. Send the request again
+            Fogo keeps only the most recent few binary responses in memory. Send the request again
             to see it.
           </p>
         </div>

@@ -1,8 +1,8 @@
-VOLT — END USER LICENCE AGREEMENT
+FOGO — END USER LICENCE AGREEMENT
 
-Version 1.0. Applies to Volt 0.1.x.
+Version 1.0. Applies to Fogo 0.1.x.
 
-Volt ("the Software") is the property of Adnilson Barbosa ("the Author").
+Fogo ("the Software") is the property of Adnilson Barbosa ("the Author").
 Installing or using the Software means you accept this agreement. If you do
 not accept it, do not install the Software.
 

@@ -1,13 +1,13 @@
-﻿//! Persistence tests.
+//! Persistence tests.
 //!
 //! Repository functions are synchronous, so these run against a real SQLite
 //! database (in memory, or on disk for the restart test) with no runtime and
 //! no mocking.
 
 use std::sync::OnceLock;
-use volt_lib::secrets::SecretStore;
-use volt_lib::storage::models::*;
-use volt_lib::storage::{collections, folders, history, requests, workspaces, Db, StorageError};
+use fogo_lib::secrets::SecretStore;
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{collections, folders, history, requests, workspaces, Db, StorageError};
 
 fn db() -> Db {
     Db::open_in_memory().expect("in-memory database")
@@ -123,14 +123,14 @@ fn the_schema_version_is_recorded_for_future_upgrades() {
     let version: i32 = db
         .with_connection(|conn| Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?))
         .unwrap();
-    assert_eq!(version, volt_lib::storage::migrations::latest_version());
+    assert_eq!(version, fogo_lib::storage::migrations::latest_version());
 
     let applied: i64 = db
         .with_connection(|conn| {
             Ok(conn.query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))?)
         })
         .unwrap();
-    assert_eq!(applied as i32, volt_lib::storage::migrations::latest_version());
+    assert_eq!(applied as i32, fogo_lib::storage::migrations::latest_version());
 }
 
 #[test]
@@ -342,7 +342,7 @@ fn a_saved_request_round_trips_every_field() {
     input.headers = vec![kv("X-Token", "abc", true)];
     input.body = StoredBody {
         body_type: "json".into(),
-        raw: r#"{"name":"volt"}"#.into(),
+        raw: r#"{"name":"fogo"}"#.into(),
         form: vec![],
         graphql_variables: String::new(),
     };
@@ -360,7 +360,7 @@ fn a_saved_request_round_trips_every_field() {
     assert_eq!(loaded.params[1].enabled, false, "disabled row must survive");
     assert_eq!(loaded.headers[0].key, "X-Token");
     assert_eq!(loaded.body.body_type, "json");
-    assert_eq!(loaded.body.raw, r#"{"name":"volt"}"#);
+    assert_eq!(loaded.body.raw, r#"{"name":"fogo"}"#);
     assert_eq!(loaded.settings.timeout_ms, 12_000);
     assert_eq!(loaded.settings.follow_redirects, false);
 }
@@ -377,7 +377,7 @@ fn a_graphql_body_keeps_its_query_and_its_variables() {
         body_type: "graphql".into(),
         raw: "query($term: String!) { search(term: $term) { id } }".into(),
         form: vec![],
-        graphql_variables: r#"{"term": "volt"}"#.into(),
+        graphql_variables: r#"{"term": "fogo"}"#.into(),
     };
 
     let saved = db.with_connection(|c| requests::create(c, store(), &input)).unwrap();
@@ -388,7 +388,7 @@ fn a_graphql_body_keeps_its_query_and_its_variables() {
         loaded.body.raw,
         "query($term: String!) { search(term: $term) { id } }"
     );
-    assert_eq!(loaded.body.graphql_variables, r#"{"term": "volt"}"#);
+    assert_eq!(loaded.body.graphql_variables, r#"{"term": "fogo"}"#);
 }
 
 #[test]
@@ -969,7 +969,7 @@ fn history_stays_inside_its_workspace() {
 
 #[test]
 fn data_survives_closing_and_reopening_the_database() {
-    let path = std::env::temp_dir().join(format!("volt-test-{}.db", new_id()));
+    let path = std::env::temp_dir().join(format!("fogo-test-{}.db", new_id()));
 
     let (workspace_id, collection_id, folder_id, request_id) = {
         let db = Db::open(&path).expect("open");
@@ -993,7 +993,7 @@ fn data_survives_closing_and_reopening_the_database() {
     let db = Db::open(&path).expect("reopen");
 
     let tree = db
-        .with_connection(|c| volt_lib::storage::workspace_tree(c, &workspace_id))
+        .with_connection(|c| fogo_lib::storage::workspace_tree(c, &workspace_id))
         .unwrap();
     assert_eq!(tree.collections.len(), 1);
     assert_eq!(tree.collections[0].name, "Test API");
@@ -1015,7 +1015,7 @@ fn data_survives_closing_and_reopening_the_database() {
 
 #[test]
 fn reopening_an_existing_database_does_not_rerun_migrations() {
-    let path = std::env::temp_dir().join(format!("volt-test-{}.db", new_id()));
+    let path = std::env::temp_dir().join(format!("fogo-test-{}.db", new_id()));
 
     let workspace_id = {
         let db = Db::open(&path).expect("open");
@@ -1034,8 +1034,8 @@ fn reopening_an_existing_database_does_not_rerun_migrations() {
 
 #[test]
 fn ui_state_survives_a_restart() {
-    use volt_lib::storage::app_state;
-    let path = std::env::temp_dir().join(format!("volt-test-{}.db", new_id()));
+    use fogo_lib::storage::app_state;
+    let path = std::env::temp_dir().join(format!("fogo-test-{}.db", new_id()));
 
     {
         let db = Db::open(&path).expect("open");

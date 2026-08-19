@@ -53,7 +53,7 @@ export interface Capture {
 /**
  * Where captured values are written.
  *
- * The empty string is the session-only scope: in memory, gone when Volt closes,
+ * The empty string is the session-only scope: in memory, gone when Fogo closes,
  * never on disk. That stays the default because a captured value is usually a
  * token. An environment id instead persists each capture into that environment,
  * which is what a user asks for when they want `{{token}}` to survive a restart.

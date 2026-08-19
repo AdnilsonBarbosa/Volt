@@ -1,18 +1,18 @@
-# The Volt collection format
+# The Fogo collection format
 
-This is what `Export → Volt collection` writes and what Volt reads back. It is
+This is what `Export → Fogo collection` writes and what Fogo reads back. It is
 plain JSON on purpose: a backup you cannot open is not a backup. You should be
 able to read it, diff it in a code review, and fix it in a text editor years
 from now.
 
-Written by `src/core/export/volt.ts`, read by `src/core/import/volt.ts`. The
+Written by `src/core/export/fogo.ts`, read by `src/core/import/fogo.ts`. The
 round-trip tests in `src/core/export/export.test.ts` hold the two together.
 
 ## Shape
 
 ```json
 {
-  "format": "volt.collection",
+  "format": "fogo.collection",
   "version": 1,
   "exportedAt": "2026-08-10T22:31:07.000Z",
   "collection": {
@@ -126,7 +126,7 @@ exported files get pasted into chat windows and committed to repositories.
 Nothing is dropped silently — the import report lists what a file could not
 bring over. As of today the format itself has no place for:
 
-* arbitrary scripts (Volt has declarative assertions and captures instead)
+* arbitrary scripts (Fogo has declarative assertions and captures instead)
 * file uploads (unsupported throughout)
 * workspace or history data — this is one collection, not the whole database
 
@@ -142,7 +142,7 @@ that reads.
 
 `Export` also writes:
 
-* a **Postman v2.1 collection** — opens in Postman, and Volt reads it back
+* a **Postman v2.1 collection** — opens in Postman, and Fogo reads it back
 * a **shell script of cURL commands** — one command per request, variables left
   as written and listed in the header
 * **documentation**, as Markdown or as a single self-contained HTML page
@@ -151,5 +151,5 @@ All of those are lossier than the format above; use this one to back up.
 
 The last two are handouts rather than backups, so a credential written directly
 into a header or parameter is replaced with a `YOUR_TOKEN`-style placeholder
-(`src/core/redact.ts`). The Volt and Postman formats keep what you typed,
+(`src/core/redact.ts`). The Fogo and Postman formats keep what you typed,
 because they are data — but neither ever writes the value of a secret variable.

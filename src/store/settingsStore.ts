@@ -199,7 +199,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
     // The HTTP clients are built at startup with defaults; anything the user
     // configured has to be pushed across before the first request. Best
-    // effort: a certificate that has since been moved must not stop Volt from
+    // effort: a certificate that has since been moved must not stop Fogo from
     // starting, and the settings screen will say so when it is opened.
     applyNetworkConfig(settings.network)
       .then((status) => set({ hasProxyPassword: status.hasProxyPassword }))

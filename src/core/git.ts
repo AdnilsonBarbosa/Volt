@@ -6,7 +6,7 @@
  * README each. So git works on the collections folder — the one in
  * Settings → Data — and every collection saved there is in it.
  *
- * Volt does not implement git. It drives the one already installed, so the
+ * Fogo does not implement git. It drives the one already installed, so the
  * credential helper, SSH agent and second factor already set up keep working.
  * Every call takes the configured root; empty means the platform default,
  * resolved in Rust so there is one answer to where collections live.
@@ -76,7 +76,7 @@ export const gitPull = (root: string) => invoke<string>("git_pull", { root });
 
 export const gitPush = (root: string) => invoke<string>("git_push", { root });
 
-/** Points the folder at a repository — the GitHub step Volt can do itself. */
+/** Points the folder at a repository — the GitHub step Fogo can do itself. */
 export const gitSetRemote = (root: string, url: string) =>
   invoke<void>("git_set_remote", { root, url });
 

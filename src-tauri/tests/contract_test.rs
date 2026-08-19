@@ -4,7 +4,7 @@
 //! silent rename on either side breaks every request at runtime, which is
 //! precisely the failure these tests exist to catch.
 
-use volt_lib::http::types::{BodyType, RequestSpec};
+use fogo_lib::http::types::{BodyType, RequestSpec};
 
 /// Byte-for-byte the payload produced by `src/core/api.ts` for a JSON POST.
 const FRONTEND_JSON_POST: &str = r#"{
@@ -21,7 +21,7 @@ const FRONTEND_JSON_POST: &str = r#"{
   ],
   "body": {
     "type": "json",
-    "raw": "{\"name\":\"volt\"}",
+    "raw": "{\"name\":\"fogo\"}",
     "form": []
   },
   "timeoutMs": 30000,
@@ -42,7 +42,7 @@ fn frontend_payload_deserializes() {
     assert_eq!(spec.timeout_ms, Some(30_000));
     assert_eq!(spec.follow_redirects, Some(true));
     assert_eq!(spec.body.body_type, BodyType::Json);
-    assert_eq!(spec.body.raw.as_deref(), Some(r#"{"name":"volt"}"#));
+    assert_eq!(spec.body.raw.as_deref(), Some(r#"{"name":"fogo"}"#));
 }
 
 /// Every value of the TypeScript `BodyType` union must map to a Rust variant.
@@ -58,7 +58,7 @@ fn every_body_type_from_the_typescript_union_is_accepted() {
 
     for (wire, expected) in cases {
         let json = format!(r#"{{ "type": "{wire}", "raw": "", "form": [] }}"#);
-        let body: volt_lib::http::types::BodySpec = serde_json::from_str(&json)
+        let body: fogo_lib::http::types::BodySpec = serde_json::from_str(&json)
             .unwrap_or_else(|e| panic!("body type {wire:?} must deserialize: {e}"));
         assert_eq!(body.body_type, expected, "wire value {wire:?}");
     }

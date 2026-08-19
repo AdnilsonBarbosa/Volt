@@ -23,8 +23,8 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
         version: "0.1.0",
         channel: "stable",
         build: "1770000000",
-        logFile: "C:/Users/x/AppData/Local/Volt/logs/volt.log",
-        databaseFile: "C:/Users/x/AppData/Local/Volt/volt.db",
+        logFile: "C:/Users/x/AppData/Local/Fogo/logs/fogo.log",
+        databaseFile: "C:/Users/x/AppData/Local/Fogo/fogo.db",
         secretStore: "Windows Credential Manager",
         schemaVersion: 2,
         license: { plan: "free", source: "none", available: [], planned: [] },
@@ -36,7 +36,7 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
         ],
         activeWorkspaceId: "ws-1",
         state: appState,
-        databasePath: "C:/Users/x/AppData/Local/Volt/volt.db",
+        databasePath: "C:/Users/x/AppData/Local/Fogo/fogo.db",
         schemaVersion: 2,
         storageWarning: null,
         environments: [],
@@ -294,8 +294,8 @@ describe("data", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Data" }));
 
-    expect(await within(dialog).findByText(/volt\.db/)).toBeTruthy();
-    expect(within(dialog).getByText(/volt\.log/)).toBeTruthy();
+    expect(await within(dialog).findByText(/fogo\.db/)).toBeTruthy();
+    expect(within(dialog).getByText(/fogo\.log/)).toBeTruthy();
     expect(within(dialog).getByText(/Windows Credential Manager/)).toBeTruthy();
   });
 
@@ -338,7 +338,7 @@ describe("about", () => {
   });
 
   /**
-   * This screen is the only place a user finds out what Volt can do. Seven
+   * This screen is the only place a user finds out what Fogo can do. Seven
    * features shipped without it saying a word, so what it names is checked.
    */
   it("names the features built since the first beta", async () => {

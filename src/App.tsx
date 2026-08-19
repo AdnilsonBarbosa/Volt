@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ToastProvider } from "./components/ui/Toast";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { TopBar } from "./components/layout/TopBar";
@@ -6,6 +6,7 @@ import { Sidebar } from "./components/layout/Sidebar";
 import { MainArea } from "./components/layout/MainArea";
 import { StatusBar } from "./components/layout/StatusBar";
 import { DialogHost } from "./components/dialogs/DialogHost";
+import { ImportDropOverlay } from "./components/dialogs/ImportDropOverlay";
 import { SmartImport } from "./components/dialogs/SmartImport";
 import { Settings } from "./components/settings/Settings";
 import { SearchPalette } from "./components/search/SearchPalette";
@@ -14,6 +15,7 @@ import { useLibraryStore, persistOpenTabs } from "./store/libraryStore";
 import { closeTabSafely, saveActiveTab, saveTabAs } from "./store/requestActions";
 import { SEND_EVENT } from "./core/events";
 import { isTauri } from "./core/api";
+import { useFileDrop } from "./hooks/useFileDrop";
 // Order matters: tokens define the vocabulary, base sets the document, ui the
 // shared controls, then the screens that use them.
 import "./styles/tokens.css";
@@ -34,7 +36,24 @@ function AppInner() {
   const newTab = useAppStore((s) => s.newTab);
   const [searchOpen, setSearchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [importFiles, setImportFiles] = useState<File[] | undefined>();
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const openImport = useCallback(() => {
+    setImportFiles(undefined);
+    setImportOpen(true);
+  }, []);
+
+  const onDroppedFiles = useCallback((files: File[]) => {
+    setSearchOpen(false);
+    setSettingsOpen(false);
+    setImportFiles(files);
+    setImportOpen(true);
+  }, []);
+
+  // The dialog handles its own drop target; the window-wide overlay is only
+  // for everywhere else, so a collection file never has to go looking for Import.
+  const dropping = useFileDrop(onDroppedFiles, !importOpen);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -91,7 +110,7 @@ function AppInner() {
     <div className="app-shell">
       <TopBar
         onOpenSearch={() => setSearchOpen(true)}
-        onOpenImport={() => setImportOpen(true)}
+        onOpenImport={openImport}
         onOpenSettings={() => setSettingsOpen(true)}
       />
       <div className="app-body">
@@ -100,8 +119,17 @@ function AppInner() {
       </div>
       <StatusBar />
       {searchOpen && <SearchPalette onClose={() => setSearchOpen(false)} />}
-      {importOpen && <SmartImport onClose={() => setImportOpen(false)} />}
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {importOpen && (
+        <SmartImport
+          initialFiles={importFiles}
+          onClose={() => {
+            setImportOpen(false);
+            setImportFiles(undefined);
+          }}
+        />
+      )}
+      <ImportDropOverlay visible={dropping} />
       <DialogHost />
     </div>
   );

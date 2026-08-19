@@ -164,7 +164,7 @@ describe("lookup", () => {
 
 describe("layers", () => {
   const globals = environment(
-    [variable({ name: "userAgent", value: "Volt" }), variable({ name: "baseUrl", value: "https://everywhere" })],
+    [variable({ name: "userAgent", value: "Fogo" }), variable({ name: "baseUrl", value: "https://everywhere" })],
     "Globals",
     "g1",
   );

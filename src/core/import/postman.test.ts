@@ -57,9 +57,9 @@ describe("readUrl", () => {
 
   it("takes the enabled flags from the structured query", () => {
     const result = readUrl({
-      raw: "https://a.dev/s?q=volt&draft=1",
+      raw: "https://a.dev/s?q=fogo&draft=1",
       query: [
-        { key: "q", value: "volt" },
+        { key: "q", value: "fogo" },
         { key: "draft", value: "1", disabled: true },
       ],
     });
@@ -211,11 +211,11 @@ describe("bodies", () => {
   it("imports a raw JSON body", () => {
     const body = withBody({
       mode: "raw",
-      raw: '{"name":"volt"}',
+      raw: '{"name":"fogo"}',
       options: { raw: { language: "json" } },
     });
     expect(body.type).toBe("json");
-    expect(body.raw).toBe('{"name":"volt"}');
+    expect(body.raw).toBe('{"name":"fogo"}');
   });
 
   it("detects JSON without the language hint", () => {
@@ -247,7 +247,7 @@ describe("bodies", () => {
           body: {
             mode: "formdata",
             formdata: [
-              { key: "name", value: "volt", type: "text" },
+              { key: "name", value: "fogo", type: "text" },
               { key: "avatar", type: "file", src: "/tmp/a.png" },
             ],
           },
@@ -258,7 +258,7 @@ describe("bodies", () => {
     const body = result.collections[0].requests[0].body;
     expect(body.type).toBe("form");
     expect(body.form).toHaveLength(2);
-    expect(body.form[0]).toMatchObject({ key: "name", value: "volt" });
+    expect(body.form[0]).toMatchObject({ key: "name", value: "fogo" });
     // Postman keeps a file's path under `src`, not `value`.
     expect(body.form[1]).toMatchObject({
       key: "avatar",
@@ -309,11 +309,11 @@ describe("authorization", () => {
     const auth = withAuth({
       type: "basic",
       basic: [
-        { key: "username", value: "volt" },
+        { key: "username", value: "fogo" },
         { key: "password", value: "s3cret" },
       ],
     });
-    expect(auth).toMatchObject({ type: "basic", username: "volt", password: "s3cret" });
+    expect(auth).toMatchObject({ type: "basic", username: "fogo", password: "s3cret" });
   });
 
   it("imports bearer auth", () => {

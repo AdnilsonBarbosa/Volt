@@ -29,7 +29,7 @@ pub const CHANNEL: &str = "beta";
 pub struct AppState {
     engine: Engine,
     /// OAuth 2.0 tokens obtained during this run. In memory only — a token is
-    /// a bearer credential, and this is the one kind Volt never writes down.
+    /// a bearer credential, and this is the one kind Fogo never writes down.
     tokens: oauth::TokenStore,
     /// A separate client for the token endpoint, so an authorization server
     /// never shares cookies or a connection pool with the API under test.
@@ -520,7 +520,7 @@ fn open_storage() -> (Db, StorageStatus) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    log_info!("app", "Volt {} ({}) starting", VERSION, CHANNEL);
+    log_info!("app", "Fogo {} ({}) starting", VERSION, CHANNEL);
 
     // A panic anywhere must leave a trace instead of vanishing silently.
     let previous_hook = std::panic::take_hook();
@@ -541,7 +541,7 @@ pub fn run() {
             tokens: oauth::TokenStore::new(),
             token_client: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(30))
-                .user_agent(concat!("Volt/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("Fogo/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .expect("failed to build the OAuth client"),
         })
@@ -618,5 +618,5 @@ pub fn run() {
             commands::get_app_state,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Volt");
+        .expect("error while running Fogo");
 }

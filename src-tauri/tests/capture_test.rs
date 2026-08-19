@@ -5,9 +5,9 @@
 //! not land in the database, and a capture must not disturb the variables
 //! sitting beside it.
 
-use volt_lib::secrets::{SecretRef, SecretStore};
-use volt_lib::storage::models::*;
-use volt_lib::storage::{environments, workspaces, Db};
+use fogo_lib::secrets::{SecretRef, SecretStore};
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{environments, workspaces, Db};
 
 fn setup() -> (Db, SecretStore, Environment) {
     let db = Db::open_in_memory().expect("database");

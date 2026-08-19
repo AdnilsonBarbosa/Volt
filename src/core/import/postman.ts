@@ -178,7 +178,7 @@ function readBody(value: unknown, scope: string, warnings: ImportWarning[]): Bod
       for (const item of asArray(value.formdata).filter(isObject)) {
         if (asString(item.type) === "file") {
           // Postman keeps the path under `src`, which may be a list when the
-          // field accepts several files. Volt attaches one per row.
+          // field accepts several files. Fogo attaches one per row.
           const source = Array.isArray(item.src)
             ? asString(item.src[0])
             : asString(item.src);
@@ -214,7 +214,7 @@ function readBody(value: unknown, scope: string, warnings: ImportWarning[]): Bod
         warnings.push({ scope, message: "A GraphQL body had no query and was not imported." });
         return empty;
       }
-      // Postman stores the variables as text, exactly as Volt does, so they
+      // Postman stores the variables as text, exactly as Fogo does, so they
       // travel across without being reformatted — and a document holding a
       // `{{token}}` is not damaged by a round trip through JSON.parse.
       return { type: "graphql", raw: query, form: [], graphqlVariables: asString(graphql.variables) };
@@ -326,7 +326,7 @@ export function readAuth(
       const postmanGrant = authParam(value.oauth2, "grant_type");
       const tokenUrl = authParam(value.oauth2, "accessTokenUrl");
 
-      // Postman's grant names are its own; these two are the ones Volt can
+      // Postman's grant names are its own; these two are the ones Fogo can
       // complete without a browser.
       const grant =
         postmanGrant === "password_credentials"
@@ -336,7 +336,7 @@ export function readAuth(
             : null;
 
       if (grant === null || tokenUrl === "") {
-        // A flow Volt cannot run yet, or one with nowhere to run it. The
+        // A flow Fogo cannot run yet, or one with nowhere to run it. The
         // access token Postman had cached is still worth keeping — it is
         // usually what makes the request work on the first try.
         const token = authParam(value.oauth2, "accessToken");

@@ -213,7 +213,7 @@ export const useRunnerStore = create<RunnerState>((set, get) => ({
         useRuntimeStore.getState().capture(outcome.variables);
 
         // A rule pointed at an environment means it there too, or the value the
-        // run captured would be gone the moment Volt closes.
+        // run captured would be gone the moment Fogo closes.
         const captureTarget = spec.tests?.captureTarget;
         if (captureTarget && outcome.variables.length > 0) {
           await persistCaptures(captureTarget, outcome.variables);

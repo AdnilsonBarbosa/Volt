@@ -9,7 +9,7 @@ or deleted.
 
 ## Verdict per application
 
-| App | Installed here | Local data readable? | What Volt should do |
+| App | Installed here | Local data readable? | What Fogo should do |
 |---|---|---|---|
 | Postman 12.22.6 | yes | **no** | detect, then offer *Select Export/File* |
 | Bruno 4.0.0 | yes | **yes** | direct import |
@@ -53,7 +53,7 @@ So Postman takes the fallback branch that the requirements themselves specify:
 > [Select Export/File]
 
 Postman's own *Export* produces collection v2.1 and environment JSON, which
-Volt's existing importer already reads. The fallback is therefore a complete
+Fogo's existing importer already reads. The fallback is therefore a complete
 path, not a dead end.
 
 ## Bruno — direct import works

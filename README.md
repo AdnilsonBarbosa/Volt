@@ -1,8 +1,8 @@
-# Volt
+# Fogo
 
 A fast, light API client for developers. Desktop-first, offline-first, Windows first.
 
-Volt is built around a real Rust HTTP engine — not a wrapper around `fetch`. Requests run
+Fogo is built around a real Rust HTTP engine — not a wrapper around `fetch`. Requests run
 off the UI thread, responses stream with a size cap, and the interface stays responsive
 even on multi-megabyte payloads.
 
@@ -29,7 +29,7 @@ back out of a pasted snippet.
 and one capability table deciding what the app may do.
 
 **Phase 7 — Runner, export, tests and documentation.** Run a collection or folder in
-order; export it as Volt's own format, Postman v2.1 or a cURL script; assert on responses
+order; export it as Fogo's own format, Postman v2.1 or a cURL script; assert on responses
 and capture values from them; generate Markdown or HTML reference documentation.
 
 **Phase 8 — GraphQL and the harder authorization schemes.** GraphQL as a body type, with
@@ -45,7 +45,7 @@ client certificates over PEM, and a cookie jar that records names and never valu
 pass per row, then writes a report.
 
 **Phase 11 — Files and git.** A collection can be written out as a folder of JSON files
-and read back, so it lives in a repository and diffs like code. Volt drives git itself —
+and read back, so it lives in a repository and diffs like code. Fogo drives git itself —
 status, commit, pull, push — over the porcelain v2 format, with argv vectors and never a
 shell. Credentials in a remote URL are scrubbed from every message it shows. One
 repository holds the whole collections folder, so a team has one remote rather than one
@@ -130,7 +130,7 @@ src-tauri/src/              Infrastructure (Rust)
 
 ### Storage
 
-SQLite lives at `%LOCALAPPDATA%\Volt\volt.db` in WAL mode with foreign keys enforced.
+SQLite lives at `%LOCALAPPDATA%\Fogo\fogo.db` in WAL mode with foreign keys enforced.
 
 Repository functions are synchronous and take a `&Connection`, which makes them directly
 testable and equally usable inside a transaction. `Db::call` runs them on the blocking
@@ -190,7 +190,7 @@ paid. And a capability that is not implemented is refused on every plan, so no p
 advertises a feature that is not there.
 
 The plan is read in Rust, because a licence signature checked in the webview is a
-signature the user controls. Today it reads `VOLT_PLAN` for development and otherwise
+signature the user controls. Today it reads `FOGO_PLAN` for development and otherwise
 returns Free.
 
 ### History and secrets
@@ -246,7 +246,7 @@ npm run tauri build
 
 Outputs:
 
-- `src-tauri/target/release/volt.exe` — standalone executable
+- `src-tauri/target/release/fogo.exe` — standalone executable
 - `src-tauri/target/release/bundle/nsis/` — NSIS installer
 - `src-tauri/target/release/bundle/msi/` — MSI installer
 
@@ -255,12 +255,12 @@ Outputs:
 ## Logging
 
 Levels: `ERROR`, `WARN`, `INFO`, `DEBUG`. Default is `DEBUG` in dev builds and `INFO` in
-release; override with the `VOLT_LOG` environment variable.
+release; override with the `FOGO_LOG` environment variable.
 
-Log file: `%LOCALAPPDATA%\com.volt.api-client\logs\volt.log`, rotated at 5 MB.
+Log file: `%LOCALAPPDATA%\com.fogo.api-client\logs\fogo.log`, rotated at 5 MB.
 
-That directory holds the database too, and is deliberately **not** the directory Volt is
-installed into — the NSIS installer puts the executable in `%LOCALAPPDATA%\Volt`, and
+That directory holds the database too, and is deliberately **not** the directory Fogo is
+installed into — the NSIS installer puts the executable in `%LOCALAPPDATA%\Fogo`, and
 data sharing a folder with a program is one cleanup routine away from being deleted with
 it. A 0.1.0 Beta database is moved across, with its journal files, the first time a newer
 build starts.
@@ -297,7 +297,7 @@ URL — are restricted to developer builds.
 | 4 ✅ | Smart Import: cURL, Postman, OpenAPI 3, Swagger 2 |
 | 5 ✅ | Code generation (12 languages) and code import (8 languages) |
 | 6 ✅ | Settings, themes, capability and licence architecture |
-| 7 ✅ | Collection runner, export (Volt / Postman / cURL), assertions and captures, Markdown and HTML documentation |
+| 7 ✅ | Collection runner, export (Fogo / Postman / cURL), assertions and captures, Markdown and HTML documentation |
 | 8 ✅ | GraphQL bodies, Digest, OAuth 2.0 client credentials and password grants |
 | 9 ✅ | Proxy with bypass list, client certificates, cookie jar |
 | 10 ✅ | Data-driven runs from CSV or JSON, with a report |
@@ -309,13 +309,13 @@ URL — are restricted to developer builds.
 
 ## Licence
 
-Volt is proprietary. `LICENSE.txt` holds the terms, and the installer shows them before
+Fogo is proprietary. `LICENSE.txt` holds the terms, and the installer shows them before
 it copies anything.
 
 In short: use it on your own machines, for your own work, personal or commercial;
 do not redistribute it or resell it. Your collections, requests and credentials stay on
-your computer — Volt has no telemetry, no analytics and no account, and everything you
+your computer — Fogo has no telemetry, no analytics and no account, and everything you
 create with it is yours.
 
-The open source components Volt is built on keep their own licences, listed in
+The open source components Fogo is built on keep their own licences, listed in
 `THIRD_PARTY_NOTICES.txt`, which is installed alongside the application.

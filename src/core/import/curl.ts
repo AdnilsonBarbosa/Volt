@@ -381,7 +381,7 @@ export function parseCurl(command: string): Parsed {
         if (fieldValue.startsWith("<")) {
           warnings.push({
             scope: "cURL",
-            message: `"${fieldName}" reads its value from ${fieldValue.slice(1)}. Volt attaches files but does not inline their contents, so the field was imported empty.`,
+            message: `"${fieldName}" reads its value from ${fieldValue.slice(1)}. Fogo attaches files but does not inline their contents, so the field was imported empty.`,
           });
           formRows.push(row(fieldName, ""));
           break;

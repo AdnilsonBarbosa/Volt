@@ -146,7 +146,7 @@ fn read_pem(path: &str, what: &str) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => format!("The {what} was not found: {path}"),
         std::io::ErrorKind::PermissionDenied => {
-            format!("Volt is not allowed to read the {what}: {path}")
+            format!("Fogo is not allowed to read the {what}: {path}")
         }
         _ => format!("The {what} could not be read: {path}"),
     })?;
@@ -338,7 +338,7 @@ mod tests {
     fn a_pfx_file_is_refused_with_advice_rather_than_a_tls_error() {
         // A .pfx is what Windows hands out, and "invalid identity" would send
         // the reader looking at the wrong thing entirely.
-        let path = std::env::temp_dir().join(format!("volt-test-{}.pfx", std::process::id()));
+        let path = std::env::temp_dir().join(format!("fogo-test-{}.pfx", std::process::id()));
         std::fs::write(&path, [0x30, 0x82, 0x04, 0x00]).unwrap();
 
         let config = TlsConfig {
@@ -357,7 +357,7 @@ mod tests {
         let config = ProxyConfig {
             enabled: true,
             url: "http://proxy:3128".into(),
-            username: "volt".into(),
+            username: "fogo".into(),
             password: "s3cret".into(),
             bypass: String::new(),
             password_dirty: false,
@@ -380,7 +380,7 @@ mod tests {
             proxy: ProxyConfig {
                 enabled: true,
                 url: "proxy.corp:3128".into(),
-                username: "volt".into(),
+                username: "fogo".into(),
                 password: "s3cret".into(),
                 bypass: "api.internal".into(),
                 password_dirty: false,
@@ -406,7 +406,7 @@ mod tests {
     #[test]
     fn a_disabled_proxy_is_off_rather_than_left_to_the_environment() {
         // A stale HTTP_PROXY in the user's shell is not a choice they made in
-        // Volt, and silently honouring it is how requests vanish.
+        // Fogo, and silently honouring it is how requests vanish.
         let config = NetworkConfig::default();
         assert!(!config.proxy.enabled);
         assert!(apply(reqwest::Client::builder(), &config).unwrap().build().is_ok());

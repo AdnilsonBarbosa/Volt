@@ -339,7 +339,7 @@ function NetworkSection() {
 
       <Field
         label="Use a proxy"
-        hint="When off, Volt connects directly — a proxy set in your shell's environment is ignored."
+        hint="When off, Fogo connects directly — a proxy set in your shell's environment is ignored."
       >
         <Checkbox
           ariaLabel="Use a proxy"
@@ -372,7 +372,7 @@ function NetworkSection() {
             hint={
               hasProxyPassword && !draft.proxy.passwordDirty
                 ? "A password is stored in the system credential store. Type a new one to replace it."
-                : "Kept in the system credential store, never in the Volt database."
+                : "Kept in the system credential store, never in the Fogo database."
             }
           >
             <TextField
@@ -401,7 +401,7 @@ function NetworkSection() {
       <h3 className="settings-subheading">Certificates</h3>
 
       <p className="settings-note">
-        Volt uses the system trust store, so certificates installed on this machine — including a
+        Fogo uses the system trust store, so certificates installed on this machine — including a
         corporate CA — are already trusted. The fields below add to that.
       </p>
 
@@ -507,7 +507,7 @@ function CookieSection() {
       <h3 className="settings-subheading">Cookies</h3>
 
       <p className="settings-note">
-        Volt keeps cookies for as long as it is open, so a request that logs in is followed by ones
+        Fogo keeps cookies for as long as it is open, so a request that logs in is followed by ones
         that are signed in. They are never written to disk, and their values are not shown here.
       </p>
 
@@ -535,7 +535,7 @@ function CookieSection() {
                 </td>
                 <td>{cookie.domain}</td>
                 <td>{cookie.path}</td>
-                <td>{cookie.expires || "when Volt closes"}</td>
+                <td>{cookie.expires || "when Fogo closes"}</td>
               </tr>
             ))}
           </tbody>
@@ -584,7 +584,7 @@ function EditorSection() {
 
       <div className="settings-preview">
         <code style={{ fontSize: `${editorFontSize}px` }}>
-          {'{ "name": "volt", "size": 1 }'}
+          {'{ "name": "fogo", "size": 1 }'}
         </code>
       </div>
     </section>
@@ -618,7 +618,7 @@ function PrivacySection() {
       </Field>
 
       <p className="settings-note">
-        Volt sends nothing anywhere except the requests you run. There is no telemetry, no analytics
+        Fogo sends nothing anywhere except the requests you run. There is no telemetry, no analytics
         and no account. Credentials are kept in the system credential store, never in the database,
         and never written to the log or to history.
       </p>
@@ -654,7 +654,7 @@ function DataSection() {
           <TextField
             value={collectionsRoot}
             label="Collections folder"
-            placeholder="Documents\\Volt Collections"
+            placeholder="Documents\\Fogo Collections"
             onChange={(value) => set("collectionsRoot", value)}
           />
           <Button
@@ -674,7 +674,7 @@ function DataSection() {
         <code className="settings-path">{info?.logFile ?? "—"}</code>
       </Field>
 
-      <Field label="Secrets" hint="Held by the operating system, not by Volt.">
+      <Field label="Secrets" hint="Held by the operating system, not by Fogo.">
         <code className="settings-path">{info?.secretStore ?? "—"}</code>
       </Field>
 
@@ -697,7 +697,7 @@ function DataSection() {
 
       <p className="settings-note">
         Backup and export are not built yet. To back up by hand, copy the database file above while
-        Volt is closed.
+        Fogo is closed.
       </p>
     </section>
   );
@@ -712,7 +712,7 @@ function UpdatesSection() {
           a channel did nothing — a control that pretends to have an effect is
           worse than no control, so it states the fact instead. */}
       <p className="settings-note">
-        This is a <strong>beta</strong> build. Automatic updates are not built: Volt does not
+        This is a <strong>beta</strong> build. Automatic updates are not built: Fogo does not
         contact any server on its own, so it will not tell you when a new version exists — you
         install a new build yourself.
       </p>
@@ -792,7 +792,7 @@ function AboutSection() {
       })}
 
       <p className="settings-note">
-        Everything Volt does today is free and works offline. The entries under Planned name
+        Everything Fogo does today is free and works offline. The entries under Planned name
         features that are not written — there is nothing to buy, and nothing is withheld.
       </p>
 

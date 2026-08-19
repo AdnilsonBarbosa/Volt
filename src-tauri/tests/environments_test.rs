@@ -3,12 +3,12 @@
 //! These run against a real SQLite database and an in-memory vault, so they
 //! cover the seam between the two without touching the OS credential store.
 
-use volt_lib::auth::{ApiKeyLocation, AuthConfig, AuthType};
-use volt_lib::http::types::{BodySpec, BodyType, RequestSpec};
-use volt_lib::prepare::prepare;
-use volt_lib::secrets::{SecretRef, SecretStore};
-use volt_lib::storage::models::*;
-use volt_lib::storage::{collections, environments, requests, workspaces, Db};
+use fogo_lib::auth::{ApiKeyLocation, AuthConfig, AuthType};
+use fogo_lib::http::types::{BodySpec, BodyType, RequestSpec};
+use fogo_lib::prepare::prepare;
+use fogo_lib::secrets::{SecretRef, SecretStore};
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{collections, environments, requests, workspaces, Db};
 
 fn setup() -> (Db, SecretStore, Workspace) {
     let db = Db::open_in_memory().expect("database");
@@ -523,7 +523,7 @@ fn a_literal_password_goes_to_the_vault_not_the_database() {
 
     let auth = AuthConfig {
         auth_type: AuthType::Basic,
-        username: "volt".into(),
+        username: "fogo".into(),
         password: "literal-password".into(),
         ..Default::default()
     };
@@ -544,7 +544,7 @@ fn a_literal_password_goes_to_the_vault_not_the_database() {
         !stored_column.contains("literal-password"),
         "the password was written to SQLite: {stored_column}"
     );
-    assert!(stored_column.contains("volt"), "the username should still be stored");
+    assert!(stored_column.contains("fogo"), "the username should still be stored");
 
     // It is recoverable from the vault when the request is opened.
     let mut auth = saved.auth.clone();
@@ -665,7 +665,7 @@ fn duplicating_a_request_copies_its_credential() {
 
 #[test]
 fn environments_survive_reopening_the_database() {
-    let path = std::env::temp_dir().join(format!("volt-env-{}.db", new_id()));
+    let path = std::env::temp_dir().join(format!("fogo-env-{}.db", new_id()));
     let store = SecretStore::in_memory();
 
     let (workspace_id, env_id) = {
@@ -704,7 +704,7 @@ fn environments_survive_reopening_the_database() {
 
     // The active selection is restored too.
     let active = db
-        .with_connection(|c| volt_lib::storage::app_state::get(c, "activeEnvironmentId"))
+        .with_connection(|c| fogo_lib::storage::app_state::get(c, "activeEnvironmentId"))
         .unwrap();
     assert_eq!(active.as_deref(), Some(env_id.as_str()));
 
@@ -715,8 +715,8 @@ fn environments_survive_reopening_the_database() {
 fn crate_app_state_set(
     conn: &rusqlite::Connection,
     env_id: &str,
-) -> Result<(), volt_lib::storage::StorageError> {
-    volt_lib::storage::app_state::set(conn, "activeEnvironmentId", env_id)
+) -> Result<(), fogo_lib::storage::StorageError> {
+    fogo_lib::storage::app_state::set(conn, "activeEnvironmentId", env_id)
 }
 
 // ---------------------------------------------------------------------------

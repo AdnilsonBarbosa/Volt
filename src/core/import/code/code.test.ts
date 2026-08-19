@@ -92,7 +92,7 @@ describe("fetch", () => {
           'Content-Type': 'application/json',
           'X-Trace': 'abc',
         },
-        body: JSON.stringify({ name: 'volt', age: 3 }),
+        body: JSON.stringify({ name: 'fogo', age: 3 }),
       });
     `);
 
@@ -100,7 +100,7 @@ describe("fetch", () => {
     expect(parsed.url).toBe("https://api.example.com/users");
     expect(parsed.headers.map((h) => h.key)).toContain("X-Trace");
     expect(parsed.body.type).toBe("json");
-    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "volt", age: 3 });
+    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "fogo", age: 3 });
   });
 
   it("defaults to GET without options", () => {
@@ -109,10 +109,10 @@ describe("fetch", () => {
   });
 
   it("splits the query string into params", () => {
-    const parsed = fetchLanguage.parse("await fetch('https://a.dev/s?q=volt&page=2');");
+    const parsed = fetchLanguage.parse("await fetch('https://a.dev/s?q=fogo&page=2');");
     expect(parsed.url).toBe("https://a.dev/s");
     expect(parsed.params.map((p) => [p.key, p.value])).toEqual([
-      ["q", "volt"],
+      ["q", "fogo"],
       ["page", "2"],
     ]);
   });
@@ -137,11 +137,11 @@ describe("fetch", () => {
     const parsed = fetchLanguage.parse(`
       await fetch('https://a.dev', {
         method: 'POST',
-        body: new URLSearchParams({ name: 'volt' }),
+        body: new URLSearchParams({ name: 'fogo' }),
       });
     `);
     expect(parsed.body.type).toBe("urlencoded");
-    expect(parsed.body.form[0]).toMatchObject({ key: "name", value: "volt" });
+    expect(parsed.body.form[0]).toMatchObject({ key: "name", value: "fogo" });
   });
 });
 
@@ -153,7 +153,7 @@ describe("axios", () => {
         url: 'https://api.example.com/users',
         headers: { 'X-Trace': 'abc' },
         params: { page: '2' },
-        data: { name: 'volt' },
+        data: { name: 'fogo' },
       });
     `);
 
@@ -161,7 +161,7 @@ describe("axios", () => {
     expect(parsed.url).toBe("https://api.example.com/users");
     expect(parsed.headers[0]).toMatchObject({ key: "X-Trace", value: "abc" });
     expect(parsed.params[0]).toMatchObject({ key: "page", value: "2" });
-    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "volt" });
+    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "fogo" });
   });
 
   it("reads the shorthand form", () => {
@@ -171,9 +171,9 @@ describe("axios", () => {
   });
 
   it("reads a body from the second positional argument", () => {
-    const parsed = axiosLanguage.parse(`axios.post('https://a.dev/users', { name: 'volt' });`);
+    const parsed = axiosLanguage.parse(`axios.post('https://a.dev/users', { name: 'fogo' });`);
     expect(parsed.method).toBe("POST");
-    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "volt" });
+    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "fogo" });
   });
 });
 
@@ -205,14 +205,14 @@ import requests
 
 url = 'https://a.dev/users'
 payload = {
-    'name': 'volt',
+    'name': 'fogo',
 }
 
 response = requests.post(url, json=payload)
     `);
     expect(parsed.method).toBe("POST");
     expect(parsed.body.type).toBe("json");
-    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "volt" });
+    expect(JSON.parse(parsed.body.raw)).toEqual({ name: "fogo" });
   });
 
   it("reads a literal URL passed inline", () => {
@@ -314,14 +314,14 @@ describe("round trip", () => {
     ["a simple GET", request()],
     [
       "a GET with params",
-      request({ url: "https://a.dev/search", params: [row("q", "volt"), row("page", "2")] }),
+      request({ url: "https://a.dev/search", params: [row("q", "fogo"), row("page", "2")] }),
     ],
     [
       "a POST with JSON",
       request({
         method: "POST",
         headers: [row("Content-Type", "application/json")],
-        body: { type: "json", raw: '{"name":"volt","age":3}', form: [] },
+        body: { type: "json", raw: '{"name":"fogo","age":3}', form: [] },
       }),
     ],
     [
@@ -379,14 +379,14 @@ describe("round trip", () => {
 
   it("carries basic auth through cURL", () => {
     const spec = request({
-      auth: { ...emptyAuth(), type: "basic", username: "volt", password: "{{password}}" },
+      auth: { ...emptyAuth(), type: "basic", username: "fogo", password: "{{password}}" },
     });
     const imported = parseImport(generateCode(spec, "curl", { mode: "keep" }).code)
       .collections[0].requests[0];
 
     // The password went through base64, so it comes back decoded.
     expect(imported.auth.type).toBe("basic");
-    expect(imported.auth.username).toBe("volt");
+    expect(imported.auth.username).toBe("fogo");
   });
 
   it("preserves unicode through a round trip", () => {

@@ -5,11 +5,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use volt_lib::auth::{AuthConfig, AuthType};
-use volt_lib::filestore::{read_collection, slug, write_collection};
-use volt_lib::secrets::SecretStore;
-use volt_lib::storage::models::*;
-use volt_lib::storage::{collections, environments, folders, requests, workspaces, Db};
+use fogo_lib::auth::{AuthConfig, AuthType};
+use fogo_lib::filestore::{read_collection, slug, write_collection};
+use fogo_lib::secrets::SecretStore;
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{collections, environments, folders, requests, workspaces, Db};
 
 fn db() -> Db {
     Db::open_in_memory().expect("in-memory database")
@@ -29,7 +29,7 @@ impl TempDir {
         static COUNTER: AtomicU32 = AtomicU32::new(0);
 
         let path = std::env::temp_dir().join(format!(
-            "volt-files-{}-{}-{label}",
+            "fogo-files-{}-{}-{label}",
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
@@ -128,7 +128,7 @@ fn seed(db: &Db) -> (String, String) {
         )
         .unwrap();
 
-        Ok::<_, volt_lib::storage::StorageError>((workspace, collection.id))
+        Ok::<_, fogo_lib::storage::StorageError>((workspace, collection.id))
     })
     .unwrap()
 }
@@ -157,7 +157,7 @@ fn a_collection_becomes_a_readable_folder() {
     assert_eq!(report.environments, 1);
 
     // The layout a person would expect to find in a repository.
-    assert!(dir.path().join("volt.json").is_file());
+    assert!(dir.path().join("fogo.json").is_file());
     assert!(dir.path().join("01-ping.json").is_file());
     assert!(dir.path().join("02-users").is_dir());
     assert!(dir.path().join("02-users/folder.json").is_file());
@@ -220,7 +220,7 @@ fn no_credential_reaches_the_folder() {
     assert!(!all.contains("super-secret-token"), "a secret variable's value was written out");
 
     // The shape survives, so a colleague sees what to supply.
-    let manifest: serde_json::Value = serde_json::from_str(&read(&dir.path().join("volt.json"))).unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(&read(&dir.path().join("fogo.json"))).unwrap();
     assert_eq!(manifest["auth"]["type"], "bearer");
     assert_eq!(manifest["auth"]["token"], "");
 
@@ -259,7 +259,7 @@ fn a_variable_reference_is_kept_because_it_is_not_a_credential() {
     db.with_connection(|conn| write_collection(conn, &collection_id, dir.path()))
         .unwrap();
 
-    let manifest: serde_json::Value = serde_json::from_str(&read(&dir.path().join("volt.json"))).unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(&read(&dir.path().join("fogo.json"))).unwrap();
     assert_eq!(manifest["auth"]["token"], "{{token}}");
 }
 
@@ -293,7 +293,7 @@ fn writing_again_leaves_no_trace_of_a_deleted_request() {
 }
 
 #[test]
-fn a_file_volt_did_not_write_is_left_alone() {
+fn a_file_fogo_did_not_write_is_left_alone() {
     let db = db();
     let (_, collection_id) = seed(&db);
     let dir = TempDir::new("readme");
@@ -461,7 +461,7 @@ fn a_folder_that_is_not_a_collection_is_refused() {
         .with_connection(|conn| read_collection(conn, store(), dir.path(), &workspace))
         .unwrap_err();
 
-    assert!(error.detail().contains("volt.json"), "got {}", error.detail());
+    assert!(error.detail().contains("fogo.json"), "got {}", error.detail());
 }
 
 #[test]
@@ -477,11 +477,11 @@ fn the_manifest_does_not_call_itself_a_single_file_export() {
         .unwrap();
 
     let manifest: serde_json::Value =
-        serde_json::from_str(&read(&dir.path().join("volt.json"))).unwrap();
+        serde_json::from_str(&read(&dir.path().join("fogo.json"))).unwrap();
 
-    assert_eq!(manifest["format"], "volt.collection.folder");
+    assert_eq!(manifest["format"], "fogo.collection.folder");
     assert_ne!(
-        manifest["format"], "volt.collection",
+        manifest["format"], "fogo.collection",
         "that marker belongs to the single-file export"
     );
 }
@@ -497,8 +497,8 @@ fn a_folder_written_by_the_first_build_still_opens() {
     db.with_connection(|conn| write_collection(conn, &collection_id, dir.path()))
         .unwrap();
 
-    let path = dir.path().join("volt.json");
-    let downgraded = read(&path).replace("volt.collection.folder", "volt.collection");
+    let path = dir.path().join("fogo.json");
+    let downgraded = read(&path).replace("fogo.collection.folder", "fogo.collection");
     std::fs::write(&path, downgraded).unwrap();
 
     let report = db
@@ -514,10 +514,10 @@ fn a_single_file_export_is_not_mistaken_for_a_folder() {
     let (workspace, _) = seed(&db);
     let dir = TempDir::new("singlefile");
 
-    // What `core/export/volt.ts` writes, dropped into a folder by hand.
+    // What `core/export/fogo.ts` writes, dropped into a folder by hand.
     std::fs::write(
-        dir.path().join("volt.json"),
-        r#"{"format":"volt.collection","version":1,"collection":{"name":"Billing","requests":[]}}"#,
+        dir.path().join("fogo.json"),
+        r#"{"format":"fogo.collection","version":1,"collection":{"name":"Billing","requests":[]}}"#,
     )
     .unwrap();
 
@@ -533,13 +533,13 @@ fn a_single_file_export_is_not_mistaken_for_a_folder() {
 }
 
 #[test]
-fn a_collection_from_a_newer_volt_is_refused_rather_than_half_read() {
+fn a_collection_from_a_newer_fogo_is_refused_rather_than_half_read() {
     let db = db();
     let (workspace, _) = seed(&db);
     let dir = TempDir::new("newer");
     std::fs::write(
-        dir.path().join("volt.json"),
-        r#"{"format":"volt.collection","version":99,"name":"Future"}"#,
+        dir.path().join("fogo.json"),
+        r#"{"format":"fogo.collection","version":99,"name":"Future"}"#,
     )
     .unwrap();
 
@@ -584,6 +584,78 @@ fn a_hand_written_file_without_a_prefix_is_still_imported() {
         .unwrap();
 
     assert_eq!(report.requests, 3, "it sorts last, but it is not dropped");
+}
+
+// ---------------------------------------------------------------------------
+// Folders written before the application was renamed
+//
+// A collection folder lives in somebody's repository. Renaming the product
+// must not make yesterday's checkout unreadable — that would be a failure of
+// ours charged to them.
+// ---------------------------------------------------------------------------
+
+/// Turns a folder this build wrote back into one the previous name wrote.
+fn rewind_to_the_old_name(root: &Path) {
+    let manifest = read(&root.join("fogo.json")).replace("fogo.collection", "volt.collection");
+    std::fs::write(root.join("volt.json"), manifest).unwrap();
+    std::fs::remove_file(root.join("fogo.json")).unwrap();
+}
+
+#[test]
+fn a_folder_written_under_the_old_name_still_opens() {
+    let db = db();
+    let (workspace, collection_id) = seed(&db);
+    seed_collection_variables(&db, &collection_id);
+    let dir = TempDir::new("oldname");
+
+    db.with_connection(|conn| write_collection(conn, &collection_id, dir.path()))
+        .unwrap();
+    rewind_to_the_old_name(dir.path());
+
+    let report = db
+        .with_connection(|conn| read_collection(conn, store(), dir.path(), &workspace))
+        .unwrap();
+
+    assert_eq!(report.requests, 3);
+    assert!(report.warnings.is_empty(), "got {:?}", report.warnings);
+
+    // Including what the collection itself defines: the variables travel in
+    // the manifest, so an old manifest that is read at all must yield them.
+    let imported = db
+        .with_connection(|conn| collections::list(conn, &workspace))
+        .unwrap()
+        .into_iter()
+        .find(|c| c.id != collection_id)
+        .expect("an imported collection");
+    let layer = db
+        .with_connection(|conn| environments::collection_variables(conn, &imported.id))
+        .unwrap();
+    assert_eq!(
+        layer.variables.iter().find(|v| v.name == "baseUrl").unwrap().value,
+        "https://a.dev"
+    );
+}
+
+#[test]
+fn writing_over_an_old_folder_leaves_one_manifest_behind() {
+    let db = db();
+    let (_, collection_id) = seed(&db);
+    let dir = TempDir::new("oldname-rewrite");
+
+    db.with_connection(|conn| write_collection(conn, &collection_id, dir.path()))
+        .unwrap();
+    rewind_to_the_old_name(dir.path());
+
+    // Saving again must not refuse the folder as somebody else's, and must
+    // not leave two manifests each claiming to describe the collection.
+    db.with_connection(|conn| write_collection(conn, &collection_id, dir.path()))
+        .unwrap();
+
+    assert!(dir.path().join("fogo.json").is_file());
+    assert!(
+        !dir.path().join("volt.json").exists(),
+        "the old manifest was left beside the new one"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -637,7 +709,7 @@ fn the_collections_own_variables_are_written_beside_it() {
     db.with_connection(|conn| write_collection(conn, &collection_id, dir.path()))
         .unwrap();
 
-    let manifest = read(&dir.path().join("volt.json"));
+    let manifest = read(&dir.path().join("fogo.json"));
     assert!(manifest.contains("baseUrl"), "got {manifest}");
     assert!(manifest.contains("https://a.dev"));
     // The name of a secret is useful in a repository; its value is not there.

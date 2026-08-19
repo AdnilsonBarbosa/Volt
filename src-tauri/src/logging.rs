@@ -62,7 +62,7 @@ fn default_level() -> Level {
 fn current_level() -> Level {
     let raw = LEVEL.load(Ordering::Relaxed);
     if raw == u8::MAX {
-        let lvl = std::env::var("VOLT_LOG")
+        let lvl = std::env::var("FOGO_LOG")
             .ok()
             .and_then(|v| Level::parse(&v))
             .unwrap_or_else(default_level);
@@ -81,12 +81,12 @@ pub fn set_level(level: Level) {
     LEVEL.store(level as u8, Ordering::Relaxed);
 }
 
-/// `%LOCALAPPDATA%\com.volt.api-client\logs\volt.log` on Windows.
+/// `%LOCALAPPDATA%\com.fogo.api-client\logs\fogo.log` on Windows.
 ///
 /// Under the data directory rather than beside the installed executable — see
 /// [`crate::paths`] for why those are not the same place.
 pub fn log_file_path() -> Option<PathBuf> {
-    Some(crate::paths::data_dir()?.join("logs").join("volt.log"))
+    Some(crate::paths::data_dir()?.join("logs").join("fogo.log"))
 }
 
 fn sink() -> Option<&'static Mutex<std::fs::File>> {

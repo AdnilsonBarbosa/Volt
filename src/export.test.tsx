@@ -206,13 +206,13 @@ function previewFilename(dialog: HTMLElement): string {
 }
 
 describe("exporting a collection", () => {
-  it("offers data and documentation formats, with Volt's own selected", async () => {
+  it("offers data and documentation formats, with Fogo's own selected", async () => {
     const user = await boot();
     const dialog = await openExport(user);
 
     const options = within(dialog).getAllByRole("radio");
     expect(options.map((o) => o.textContent)).toEqual([
-      expect.stringContaining("Volt collection"),
+      expect.stringContaining("Fogo collection"),
       expect.stringContaining("Postman"),
       expect.stringContaining("cURL"),
       expect.stringContaining("Markdown"),
@@ -226,7 +226,7 @@ describe("exporting a collection", () => {
     const user = await boot();
     const dialog = await openExport(user);
 
-    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.volt.json"));
+    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.fogo.json"));
 
     await user.click(within(dialog).getByRole("radio", { name: /postman/i }));
     await waitFor(() =>
@@ -246,7 +246,7 @@ describe("exporting a collection", () => {
   it("generates documentation covering every request", async () => {
     const user = await boot();
     const dialog = await openExport(user);
-    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.volt.json"));
+    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.fogo.json"));
 
     await user.click(within(dialog).getByRole("radio", { name: /markdown/i }));
     await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.md"));
@@ -272,14 +272,14 @@ describe("exporting a collection", () => {
     // Only the visible slice of a preview is ever in the DOM — that is the
     // point of the virtualised view — so this asserts on the opening lines.
     // The whole file is checked through the clipboard below.
-    await waitFor(() => expect(within(dialog).getByText(/volt\.collection/)).toBeTruthy());
+    await waitFor(() => expect(within(dialog).getByText(/fogo\.collection/)).toBeTruthy());
     expect(within(dialog).getByText(/Billing API/)).toBeTruthy();
   });
 
   it("exports every request, in every folder", async () => {
     const user = await boot();
     const dialog = await openExport(user);
-    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.volt.json"));
+    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.fogo.json"));
 
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -308,7 +308,7 @@ describe("exporting a collection", () => {
   it("copies the file to the clipboard", async () => {
     const user = await boot();
     const dialog = await openExport(user);
-    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.volt.json"));
+    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.fogo.json"));
 
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
@@ -321,7 +321,7 @@ describe("exporting a collection", () => {
 
     const text = writeText.mock.calls[0][0] as string;
     const parsed = JSON.parse(text) as { format: string; collection: { name: string } };
-    expect(parsed.format).toBe("volt.collection");
+    expect(parsed.format).toBe("fogo.collection");
     expect(parsed.collection.name).toBe("Billing API");
   });
 
@@ -359,7 +359,7 @@ describe("exporting a collection", () => {
 
     const user = await boot();
     const dialog = await openExport(user);
-    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.volt.json"));
+    await waitFor(() => expect(previewFilename(dialog)).toBe("billing-api.fogo.json"));
 
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });

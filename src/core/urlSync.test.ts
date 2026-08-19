@@ -34,29 +34,29 @@ describe("splitUrl", () => {
 
 describe("paramsFromUrl", () => {
   it("creates rows from the query string", () => {
-    const rows = paramsFromUrl("https://a.dev/s?q=volt&page=2", [], makeRow);
+    const rows = paramsFromUrl("https://a.dev/s?q=fogo&page=2", [], makeRow);
     expect(visible(rows)).toEqual([
-      ["q", "volt", true],
+      ["q", "fogo", true],
       ["page", "2", true],
     ]);
   });
 
   it("keeps the row identity so typing does not lose focus", () => {
     const existing = [row("q", "vol")];
-    const rows = paramsFromUrl("https://a.dev/s?q=volt", existing, makeRow);
+    const rows = paramsFromUrl("https://a.dev/s?q=fogo", existing, makeRow);
     expect(rows[0].id).toBe(existing[0].id);
-    expect(rows[0].value).toBe("volt");
+    expect(rows[0].value).toBe("fogo");
   });
 
   it("drops enabled rows the user removed from the URL", () => {
-    const rows = paramsFromUrl("https://a.dev/s?q=volt", [row("q", "volt"), row("page", "2")], makeRow);
-    expect(visible(rows)).toEqual([["q", "volt", true]]);
+    const rows = paramsFromUrl("https://a.dev/s?q=fogo", [row("q", "fogo"), row("page", "2")], makeRow);
+    expect(visible(rows)).toEqual([["q", "fogo", true]]);
   });
 
   it("never discards disabled rows", () => {
-    const rows = paramsFromUrl("https://a.dev/s?q=volt", [row("debug", "1", false)], makeRow);
+    const rows = paramsFromUrl("https://a.dev/s?q=fogo", [row("debug", "1", false)], makeRow);
     expect(visible(rows)).toEqual([
-      ["q", "volt", true],
+      ["q", "fogo", true],
       ["debug", "1", false],
     ]);
   });
@@ -72,28 +72,28 @@ describe("paramsFromUrl", () => {
   });
 
   it("clears the rows when the query string is removed", () => {
-    const rows = paramsFromUrl("https://a.dev/s", [row("q", "volt")], makeRow);
+    const rows = paramsFromUrl("https://a.dev/s", [row("q", "fogo")], makeRow);
     expect(visible(rows)).toEqual([]);
   });
 });
 
 describe("urlFromParams", () => {
   it("writes enabled rows into the query string", () => {
-    const url = urlFromParams("https://a.dev/s", [row("q", "volt"), row("page", "2")]);
-    expect(url).toBe("https://a.dev/s?q=volt&page=2");
+    const url = urlFromParams("https://a.dev/s", [row("q", "fogo"), row("page", "2")]);
+    expect(url).toBe("https://a.dev/s?q=fogo&page=2");
   });
 
   it("leaves out disabled and unnamed rows", () => {
     const url = urlFromParams("https://a.dev/s", [
-      row("q", "volt"),
+      row("q", "fogo"),
       row("debug", "1", false),
       row("", "orphan"),
     ]);
-    expect(url).toBe("https://a.dev/s?q=volt");
+    expect(url).toBe("https://a.dev/s?q=fogo");
   });
 
   it("removes the query string when nothing is active", () => {
-    expect(urlFromParams("https://a.dev/s?q=volt", [row("q", "volt", false)])).toBe("https://a.dev/s");
+    expect(urlFromParams("https://a.dev/s?q=fogo", [row("q", "fogo", false)])).toBe("https://a.dev/s");
   });
 
   it("preserves the fragment", () => {
@@ -113,16 +113,16 @@ describe("urlFromParams", () => {
 
 describe("round trip", () => {
   it("survives URL -> rows -> URL without drift", () => {
-    const original = "https://a.dev/s?q=volt&page=2";
+    const original = "https://a.dev/s?q=fogo&page=2";
     const rows = paramsFromUrl(original, [], makeRow);
     expect(urlFromParams(original, rows)).toBe(original);
   });
 
   it("survives rows -> URL -> rows without drift", () => {
-    const rows = [row("q", "volt"), row("page", "2")];
+    const rows = [row("q", "fogo"), row("page", "2")];
     const url = urlFromParams("https://a.dev/s", rows);
     expect(visible(paramsFromUrl(url, rows, makeRow))).toEqual([
-      ["q", "volt", true],
+      ["q", "fogo", true],
       ["page", "2", true],
     ]);
   });

@@ -40,7 +40,7 @@ export type DuplicateKind = "collection" | "environment";
 export interface Duplicate {
   kind: DuplicateKind;
   name: string;
-  /** `workspace` — already in Volt. `batch` — the files repeat it themselves. */
+  /** `workspace` — already in Fogo. `batch` — the files repeat it themselves. */
   against: "workspace" | "batch";
 }
 
@@ -96,7 +96,7 @@ function scopeWarnings(warnings: ImportWarning[], fileName: string): ImportWarni
  */
 export function parseBatch(files: BatchFile[], existing: ExistingNames): BatchOutcome {
   const entries: BatchEntry[] = [];
-  const merged = emptyResult("volt");
+  const merged = emptyResult("fogo");
   const duplicates: Duplicate[] = [];
   let failed = 0;
 

@@ -6,8 +6,8 @@
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::http::engine::Engine;
-use volt_lib::http::types::{BodySpec, BodyType, RequestSpec};
+use fogo_lib::http::engine::Engine;
+use fogo_lib::http::types::{BodySpec, BodyType, RequestSpec};
 
 /// Answers with a body of the requested size: `/bytes/1048576`.
 async fn sized_server() -> String {

@@ -1,6 +1,6 @@
-﻿//! The Phase 2 acceptance scenario, run against the real application database.
+//! The Phase 2 acceptance scenario, run against the real application database.
 //!
-//! Marked `#[ignore]` because it writes to `%LOCALAPPDATA%\Volt\volt.db` â€” the
+//! Marked `#[ignore]` because it writes to `%LOCALAPPDATA%\Fogo\fogo.db` â€” the
 //! same file the installed app uses. Run it deliberately:
 //!
 //! ```text
@@ -11,9 +11,9 @@
 //! afterwards to confirm the same rows are visible in the sidebar.
 
 use std::sync::OnceLock;
-use volt_lib::secrets::SecretStore;
-use volt_lib::storage::models::*;
-use volt_lib::storage::{collections, folders, history, requests, workspaces, Db};
+use fogo_lib::secrets::SecretStore;
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{collections, folders, history, requests, workspaces, Db};
 
 /// The scenario uses no secrets, so an in-memory vault is enough here and
 /// keeps the run from touching the real credential store.
@@ -25,7 +25,7 @@ fn store() -> &'static SecretStore {
 #[test]
 #[ignore = "writes to the real application database"]
 fn create_close_reopen_keeps_everything() {
-    let path = volt_lib::storage::default_path().expect("a data directory");
+    let path = fogo_lib::storage::default_path().expect("a data directory");
     println!("database: {}", path.display());
 
     // --- Session one: create the structure -------------------------------
@@ -102,7 +102,7 @@ fn create_close_reopen_keeps_everything() {
     let db = Db::open(&path).expect("reopen");
 
     let tree = db
-        .with_connection(|c| volt_lib::storage::workspace_tree(c, &workspace_id))
+        .with_connection(|c| fogo_lib::storage::workspace_tree(c, &workspace_id))
         .expect("tree");
 
     let collection = tree

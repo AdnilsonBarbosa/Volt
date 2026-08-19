@@ -12,7 +12,7 @@ import type { RequestTests } from "../tests/types";
 export type ImportFormat =
   | "curl"
   | "code"
-  | "volt"
+  | "fogo"
   | "postman-collection"
   | "postman-environment"
   | "openapi"
@@ -22,7 +22,7 @@ export type ImportFormat =
 export const FORMAT_LABELS: Record<ImportFormat, string> = {
   curl: "cURL command",
   code: "Code snippet",
-  volt: "Volt collection",
+  fogo: "Fogo collection",
   "postman-collection": "Postman collection",
   "postman-environment": "Postman environment",
   openapi: "OpenAPI 3",
@@ -39,7 +39,7 @@ export interface ImportedRequest {
   headers: KeyValue[];
   body: BodySpec;
   auth: AuthConfig;
-  /** Only Volt's own format carries assertions and captures. */
+  /** Only Fogo's own format carries assertions and captures. */
   tests?: RequestTests;
   description?: string;
 }

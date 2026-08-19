@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allRequests, exportableVariables, type ExportRequest, type ExportTree } from "./index";
-import { voltFormat } from "./volt";
+import { fogoFormat } from "./fogo";
 import { postmanFormat } from "./postman";
 import { curlFormat } from "./curl";
 import { buildExportTree } from "./build";
@@ -103,17 +103,17 @@ describe("export tree", () => {
       variables: [{ name: "token", value: "super-secret", enabled: true, secret: true }],
     });
 
-    for (const format of [voltFormat, postmanFormat, curlFormat]) {
+    for (const format of [fogoFormat, postmanFormat, curlFormat]) {
       expect(format.render(full)).not.toContain("super-secret");
     }
   });
 });
 
 // ---------------------------------------------------------------------------
-// Volt format — the round trip that matters most, because it is the backup
+// Fogo format — the round trip that matters most, because it is the backup
 // ---------------------------------------------------------------------------
 
-describe("volt format", () => {
+describe("fogo format", () => {
   it("round-trips a nested collection", () => {
     const full = tree({
       name: "Billing",
@@ -139,8 +139,8 @@ describe("volt format", () => {
       ],
     });
 
-    const result = parseImport(voltFormat.render(full));
-    expect(result.format).toBe("volt");
+    const result = parseImport(fogoFormat.render(full));
+    expect(result.format).toBe("fogo");
 
     const collection = result.collections[0];
     expect(collection.name).toBe("Billing");
@@ -170,7 +170,7 @@ describe("volt format", () => {
     ];
 
     for (const body of bodies) {
-      const result = parseImport(voltFormat.render(tree({ requests: [request({ body })] })));
+      const result = parseImport(fogoFormat.render(tree({ requests: [request({ body })] })));
       const imported = result.collections[0].requests[0];
       expect(imported.body.type).toBe(body.type);
       expect(imported.body.raw).toBe(body.raw);
@@ -196,7 +196,7 @@ describe("volt format", () => {
     ];
 
     for (const auth of configs) {
-      const result = parseImport(voltFormat.render(tree({ requests: [request({ auth })] })));
+      const result = parseImport(fogoFormat.render(tree({ requests: [request({ auth })] })));
       expect(result.collections[0].requests[0].auth).toMatchObject({
         type: auth.type,
         username: auth.username,
@@ -218,7 +218,7 @@ describe("volt format", () => {
       ],
     });
 
-    const result = parseImport(voltFormat.render(full));
+    const result = parseImport(fogoFormat.render(full));
     const environment = result.environments[0];
 
     expect(environment.name).toBe("Test API");
@@ -230,7 +230,7 @@ describe("volt format", () => {
   });
 
   it("reads a file from a newer format version, and says so", () => {
-    const parsed = JSON.parse(voltFormat.render(tree())) as Record<string, unknown>;
+    const parsed = JSON.parse(fogoFormat.render(tree())) as Record<string, unknown>;
     parsed.version = 99;
 
     const result = parseImport(JSON.stringify(parsed));
@@ -240,7 +240,7 @@ describe("volt format", () => {
 
   it("survives a hand-edited file with missing fields", () => {
     const text = JSON.stringify({
-      format: "volt.collection",
+      format: "fogo.collection",
       version: 1,
       collection: {
         requests: [{ name: "Broken" }, "not an object", { method: "FLY", url: "x" }],
@@ -294,7 +294,7 @@ describe("volt format", () => {
       ],
     });
 
-    const imported = parseImport(voltFormat.render(full)).collections[0].requests[0];
+    const imported = parseImport(fogoFormat.render(full)).collections[0].requests[0];
 
     expect(imported.tests?.assertions).toHaveLength(2);
     expect(imported.tests?.assertions[0]).toMatchObject({
@@ -314,7 +314,7 @@ describe("volt format", () => {
   });
 
   it("drops a test rule it cannot understand, and says so", () => {
-    const parsed = JSON.parse(voltFormat.render(tree())) as {
+    const parsed = JSON.parse(fogoFormat.render(tree())) as {
       collection: { requests: Record<string, unknown>[] };
     };
     parsed.collection.requests[0].tests = {
@@ -331,14 +331,14 @@ describe("volt format", () => {
   });
 
   it("writes no tests key for a request that has none", () => {
-    const rendered = JSON.parse(voltFormat.render(tree())) as {
+    const rendered = JSON.parse(fogoFormat.render(tree())) as {
       collection: { requests: Record<string, unknown>[] };
     };
     expect("tests" in rendered.collection.requests[0]).toBe(false);
   });
 
   it("is not mistaken for a Postman collection, nor the reverse", () => {
-    expect(parseImport(voltFormat.render(tree())).format).toBe("volt");
+    expect(parseImport(fogoFormat.render(tree())).format).toBe("fogo");
     expect(parseImport(postmanFormat.render(tree())).format).toBe("postman-collection");
   });
 });
@@ -666,7 +666,7 @@ describe("buildExportTree", () => {
 // ---------------------------------------------------------------------------
 
 describe("full round trip", () => {
-  it("keeps the same requests through volt and postman", () => {
+  it("keeps the same requests through fogo and postman", () => {
     const full = tree({
       requests: [request({ name: "A" }), request({ name: "B", method: "DELETE" })],
       folders: [
@@ -678,7 +678,7 @@ describe("full round trip", () => {
       ],
     });
 
-    for (const format of [voltFormat, postmanFormat]) {
+    for (const format of [fogoFormat, postmanFormat]) {
       const collection = parseImport(format.render(full)).collections[0];
       const names = importedRequests(collection)
         .map((r) => r.name)

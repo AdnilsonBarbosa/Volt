@@ -2,19 +2,20 @@ import { useEffect, useMemo, useState } from "react";
 import { Download, Copy, Check } from "lucide-react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { ShareMenu } from "../ui/ShareMenu";
 import { VirtualCodeView } from "../ui/VirtualCodeView";
 import { useLibraryStore } from "../../store/libraryStore";
 import type { ExportDialogRequest } from "../../store/dialogStore";
 import { getRequest, type SavedRequest } from "../../core/storage";
 import { notify } from "../../core/notify";
-import { curlFormat, postmanFormat, voltFormat, type ExportFormat } from "../../core/export";
+import { curlFormat, postmanFormat, fogoFormat, type ExportFormat } from "../../core/export";
 import { markdownFormat } from "../../core/docs/markdown";
 import { htmlFormat } from "../../core/docs/html";
 import { buildExportTree } from "../../core/export/build";
 import { slugify } from "../../core/codegen/normalize";
 
 const GROUPS: { title: string; formats: ExportFormat[] }[] = [
-  { title: "Data", formats: [voltFormat, postmanFormat, curlFormat] },
+  { title: "Data", formats: [fogoFormat, postmanFormat, curlFormat] },
   { title: "Documentation", formats: [markdownFormat, htmlFormat] },
 ];
 
@@ -27,7 +28,7 @@ export function ExportDialog({ request }: { request: ExportDialogRequest }) {
 
   const [loaded, setLoaded] = useState<Record<string, SavedRequest> | null>(null);
   const [failed, setFailed] = useState(0);
-  const [formatId, setFormatId] = useState(voltFormat.id);
+  const [formatId, setFormatId] = useState(fogoFormat.id);
   const [copied, setCopied] = useState(false);
 
   const collectionId = request.collectionId;
@@ -65,7 +66,7 @@ export function ExportDialog({ request }: { request: ExportDialogRequest }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collectionId]);
 
-  const format = FORMATS.find((f) => f.id === formatId) ?? voltFormat;
+  const format = FORMATS.find((f) => f.id === formatId) ?? fogoFormat;
   const environment = environments.find((e) => e.id === activeEnvironmentId) ?? null;
 
   const exported = useMemo(() => {
@@ -109,6 +110,12 @@ export function ExportDialog({ request }: { request: ExportDialogRequest }) {
       footer={
         <>
           <Button onClick={close}>Close</Button>
+          <ShareMenu
+            title={exported?.name ?? "export"}
+            text={exported?.text ?? ""}
+            disabled={!exported}
+            className="btn btn-default btn-md"
+          />
           <Button onClick={() => void copy()} disabled={!exported}>
             {copied ? <Check size={13} /> : <Copy size={13} />}
             {copied ? "Copied" : "Copy"}
@@ -150,7 +157,7 @@ export function ExportDialog({ request }: { request: ExportDialogRequest }) {
               <span className="export-filename">{exported.name}</span>
               <VirtualCodeView
                 text={exported.text}
-                language={format.id === "volt" || format.id === "postman" ? "json" : "text"}
+                language={format.id === "fogo" || format.id === "postman" ? "json" : "text"}
               />
             </div>
 
@@ -163,7 +170,7 @@ export function ExportDialog({ request }: { request: ExportDialogRequest }) {
             )}
 
             <p className="import-note">
-              {format.id === "volt" || format.id === "postman"
+              {format.id === "fogo" || format.id === "postman"
                 ? "Secret values are not exported. Their names are, so the file says what needs filling in."
                 : "Secret values are not exported, and credentials written directly into a header or parameter are replaced with placeholders."}
             </p>

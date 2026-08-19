@@ -7,8 +7,8 @@
 //! cargo test --test network_test -- --ignored --nocapture
 //! ```
 
-use volt_lib::http::engine::Engine;
-use volt_lib::http::types::{BodySpec, BodyType, KeyValue, RequestSpec};
+use fogo_lib::http::engine::Engine;
+use fogo_lib::http::types::{BodySpec, BodyType, KeyValue, RequestSpec};
 
 fn spec(method: &str, url: &str) -> RequestSpec {
     RequestSpec {
@@ -61,14 +61,14 @@ async fn https_post_json_round_trips() {
     let engine = Engine::new();
     let mut req = spec("POST", "https://httpbin.org/post");
     req.headers = vec![KeyValue {
-        key: "X-Volt-Test".into(),
+        key: "X-Fogo-Test".into(),
         value: "phase1".into(),
         enabled: true,
         kind: None,
     }];
     req.body = BodySpec {
         body_type: BodyType::Json,
-        raw: Some(r#"{"name":"volt","phase":1}"#.into()),
+        raw: Some(r#"{"name":"fogo","phase":1}"#.into()),
         form: None,
         graphql_variables: None,
     };
@@ -115,7 +115,7 @@ async fn self_signed_certificate_is_reported_as_tls_error() {
 async fn unknown_host_is_reported_as_dns() {
     let engine = Engine::new();
     let res = engine
-        .execute(spec("GET", "https://this-host-does-not-exist-volt-xyz.invalid/"))
+        .execute(spec("GET", "https://this-host-does-not-exist-fogo-xyz.invalid/"))
         .await;
 
     let err = res.error.expect("error expected");

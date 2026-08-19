@@ -19,7 +19,7 @@ function bodyPublisher(request: NormalizedRequest): { setup: string[]; publisher
 
     case "form": {
       // HttpClient has no multipart support, so the body is assembled by hand.
-      const boundary = "VoltBoundary";
+      const boundary = "FogoBoundary";
       const hasFile = request.body.fields.some((f) => f.file);
 
       // A file is bytes, and bytes do not survive a StringBuilder. When one is
@@ -107,7 +107,7 @@ export const javaHttpClientGenerator: CodeGenerator = {
 
     if (isMultipart) {
       headerCalls.push(
-        `            .header("Content-Type", "multipart/form-data; boundary=VoltBoundary")`,
+        `            .header("Content-Type", "multipart/form-data; boundary=FogoBoundary")`,
       );
     }
 

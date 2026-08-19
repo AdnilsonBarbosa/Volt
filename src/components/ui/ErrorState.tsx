@@ -2,7 +2,7 @@
  * A failure, explained.
  *
  * What went wrong, then where, then what to do about it — and never a stack
- * trace: those go to the log file, where someone debugging Volt can find them.
+ * trace: those go to the log file, where someone debugging Fogo can find them.
  */
 export function ErrorState({
   title,

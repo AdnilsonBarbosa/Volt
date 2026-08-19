@@ -7,9 +7,9 @@
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::http::engine::Engine;
-use volt_lib::http::network::{NetworkConfig, ProxyConfig};
-use volt_lib::http::types::{BodySpec, BodyType, RequestSpec};
+use fogo_lib::http::engine::Engine;
+use fogo_lib::http::network::{NetworkConfig, ProxyConfig};
+use fogo_lib::http::types::{BodySpec, BodyType, RequestSpec};
 
 type Log = Arc<Mutex<Vec<String>>>;
 
@@ -201,7 +201,7 @@ async fn a_broken_proxy_setting_leaves_the_working_one_running() {
     };
     assert!(engine.configure(&broken).is_err());
 
-    // Still usable: a typo in a settings field must not leave Volt unable to
+    // Still usable: a typo in a settings field must not leave Fogo unable to
     // send anything at all.
     let result = engine.execute(spec(&format!("http://{direct_addr}/still-works"))).await;
     assert_eq!(result.status, Some(200));

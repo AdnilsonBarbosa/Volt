@@ -27,7 +27,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 let answers: Record<string, unknown> = {};
 let calls: { cmd: string; args: Record<string, unknown> }[] = [];
 
-const ROOT = "C:/Users/barbo/Documents/Volt Collections";
+const ROOT = "C:/Users/barbo/Documents/Fogo Collections";
 
 const clean: GitStatus = {
   branch: "main",
@@ -54,7 +54,7 @@ const connected: GitOverview = {
   root: ROOT,
   exists: true,
   repository: true,
-  remote: "https://github.com/volt/api.git",
+  remote: "https://github.com/fogo/api.git",
   status: clean,
 };
 
@@ -183,7 +183,7 @@ describe("the steps to GitHub", () => {
 
     await user.type(
       await screen.findByLabelText("Repository URL"),
-      "https://github.com/volt/api",
+      "https://github.com/fogo/api",
     );
     await user.click(screen.getByRole("button", { name: /^connect$/i }));
 
@@ -191,7 +191,7 @@ describe("the steps to GitHub", () => {
     // Tidied on the way through: people paste the page, not the clone URL.
     expect(calls.find((c) => c.cmd === "git_set_remote")!.args).toEqual({
       root: "",
-      url: "https://github.com/volt/api.git",
+      url: "https://github.com/fogo/api.git",
     });
   });
 
@@ -290,10 +290,10 @@ describe("the pieces underneath", () => {
   });
 
   it("tidies a repository URL people actually paste", () => {
-    expect(tidyRemoteUrl("https://github.com/volt/api")).toBe("https://github.com/volt/api.git");
-    expect(tidyRemoteUrl("https://github.com/volt/api/")).toBe("https://github.com/volt/api.git");
-    expect(tidyRemoteUrl("https://github.com/volt/api.git")).toBe("https://github.com/volt/api.git");
-    expect(tidyRemoteUrl("git@github.com:volt/api.git")).toBe("git@github.com:volt/api.git");
+    expect(tidyRemoteUrl("https://github.com/fogo/api")).toBe("https://github.com/fogo/api.git");
+    expect(tidyRemoteUrl("https://github.com/fogo/api/")).toBe("https://github.com/fogo/api.git");
+    expect(tidyRemoteUrl("https://github.com/fogo/api.git")).toBe("https://github.com/fogo/api.git");
+    expect(tidyRemoteUrl("git@github.com:fogo/api.git")).toBe("git@github.com:fogo/api.git");
     expect(tidyRemoteUrl("  ")).toBe("");
   });
 

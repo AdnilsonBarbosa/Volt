@@ -154,7 +154,7 @@ describe("formatting", () => {
   });
 
   it("keeps more than ten variables in the right order", () => {
-    // `__VOLT_VAR_1__` must not be eaten while replacing `__VOLT_VAR_11__`.
+    // `__FOGO_VAR_1__` must not be eaten while replacing `__FOGO_VAR_11__`.
     const pairs = Array.from({ length: 12 }, (_, i) => `"k${i}":{{v${i}}}`).join(",");
     const formatted = formatJsonWithVariables(`{${pairs}}`, undefined)!;
 
@@ -164,10 +164,10 @@ describe("formatting", () => {
   });
 
   it("survives a document that already contains the sentinel text", () => {
-    const body = '{"note":"__VOLT_VAR_0__","id":{{id}}}';
+    const body = '{"note":"__FOGO_VAR_0__","id":{{id}}}';
     const formatted = formatJsonWithVariables(body, undefined)!;
 
-    expect(formatted).toContain('"note":"__VOLT_VAR_0__"');
+    expect(formatted).toContain('"note":"__FOGO_VAR_0__"');
     expect(formatted).toContain('"id":{{id}}');
   });
 

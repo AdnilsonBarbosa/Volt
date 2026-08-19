@@ -1,5 +1,5 @@
 /**
- * Volt's own export format.
+ * Fogo's own export format.
  *
  * Documented in `docs/format.md`. Plain JSON, one version field, no compression
  * and no ids — a backup should be readable, diffable and editable by hand years
@@ -8,19 +8,19 @@
 import { exportableVariables, type ExportFormat, type ExportTree } from "./index";
 
 /** Bumped only when the shape changes in a way an older reader cannot handle. */
-export const VOLT_FORMAT_VERSION = 1;
+export const FOGO_FORMAT_VERSION = 1;
 
-export const voltFormat: ExportFormat = {
-  id: "volt",
-  label: "Volt collection",
-  extension: ".volt.json",
-  description: "Volt's own format — the most complete, and the one to use for a backup.",
+export const fogoFormat: ExportFormat = {
+  id: "fogo",
+  label: "Fogo collection",
+  extension: ".fogo.json",
+  description: "Fogo's own format — the most complete, and the one to use for a backup.",
 
   render(tree: ExportTree): string {
     return JSON.stringify(
       {
-        format: "volt.collection",
-        version: VOLT_FORMAT_VERSION,
+        format: "fogo.collection",
+        version: FOGO_FORMAT_VERSION,
         exportedAt: new Date().toISOString(),
         collection: {
           name: tree.name,

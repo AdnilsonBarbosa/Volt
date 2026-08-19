@@ -163,14 +163,14 @@ export function GitScreen() {
       <div className="collset-body">
         {installed === false ? (
           <p className="collset-failed">
-            Git is not installed, or is not on this machine&rsquo;s PATH. Volt drives the git you
-            already use so your existing credentials keep working — install it and restart Volt.
+            Git is not installed, or is not on this machine&rsquo;s PATH. Fogo drives the git you
+            already use so your existing credentials keep working — install it and restart Fogo.
           </p>
         ) : (
           <>
             <p className="collset-note">
               Every collection saved to a folder goes into this one directory, and it is a single
-              repository — not one per collection. Volt writes the files; git is the one you already
+              repository — not one per collection. Fogo writes the files; git is the one you already
               have, with the credentials you already use.
             </p>
 
@@ -320,7 +320,7 @@ export function GitScreen() {
  *
  * Written for someone who has never connected a folder to GitHub: each step
  * says what it is for, and the commands are shown so the same thing can be
- * done by hand — nothing here is magic Volt is hiding.
+ * done by hand — nothing here is magic Fogo is hiding.
  */
 function StepBody({
   step,

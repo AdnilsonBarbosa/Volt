@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Copy, Check, Download, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { Button } from "../ui/Button";
+import { ShareMenu } from "../ui/ShareMenu";
 import { VirtualCodeView } from "../ui/VirtualCodeView";
 import {
   generateCode,
@@ -162,6 +163,7 @@ export function CodePanel({ request, inherited = null, onClose }: CodePanelProps
           <Download size={13} />
           Save
         </button>
+        <ShareMenu title={result.fileName} text={result.code} />
         <Button size="sm" variant="primary" onClick={() => void copy()}>
           {copied ? <Check size={13} /> : <Copy size={13} />}
           {copied ? "Copied" : "Copy"}

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
 /**
- * A select that Volt draws itself.
+ * A select that Fogo draws itself.
  *
  * A native `<select>` is the right element for this, but its popup is drawn by
  * the platform, not the page: on Windows the WebView renders a light,

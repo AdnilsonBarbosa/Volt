@@ -60,7 +60,7 @@ describe("basic commands", () => {
   });
 
   it("infers POST when a body is present without -X", () => {
-    const request = parse(`curl https://a.dev/users -d '{"name":"volt"}'`);
+    const request = parse(`curl https://a.dev/users -d '{"name":"fogo"}'`);
     expect(request.method).toBe("POST");
   });
 
@@ -93,7 +93,7 @@ describe("headers", () => {
   });
 
   it("maps User-Agent, Cookie and Referer flags to headers", () => {
-    const request = parse(`curl https://a.dev -A "volt/1.0" -b "session=1" -e "https://ref.dev"`);
+    const request = parse(`curl https://a.dev -A "fogo/1.0" -b "session=1" -e "https://ref.dev"`);
     const names = request.headers.map((h) => h.key);
     expect(names).toContain("User-Agent");
     expect(names).toContain("Cookie");
@@ -108,10 +108,10 @@ describe("headers", () => {
 
 describe("query parameters", () => {
   it("splits the query string into the params table", () => {
-    const request = parse("curl 'https://a.dev/search?q=volt&page=2'");
+    const request = parse("curl 'https://a.dev/search?q=fogo&page=2'");
     expect(request.url).toBe("https://a.dev/search");
     expect(request.params.map((p) => [p.key, p.value])).toEqual([
-      ["q", "volt"],
+      ["q", "fogo"],
       ["page", "2"],
     ]);
   });
@@ -135,10 +135,10 @@ describe("query parameters", () => {
 describe("bodies", () => {
   it("imports a JSON body", () => {
     const request = parse(
-      `curl -X POST https://a.dev/users -H "Content-Type: application/json" -d '{"name":"volt"}'`,
+      `curl -X POST https://a.dev/users -H "Content-Type: application/json" -d '{"name":"fogo"}'`,
     );
     expect(request.body.type).toBe("json");
-    expect(request.body.raw).toBe('{"name":"volt"}');
+    expect(request.body.raw).toBe('{"name":"fogo"}');
   });
 
   it("detects JSON even without a content-type header", () => {
@@ -154,11 +154,11 @@ describe("bodies", () => {
 
   it("imports a urlencoded body into rows", () => {
     const request = parse(
-      `curl -X POST https://a.dev -H "Content-Type: application/x-www-form-urlencoded" -d "name=volt&city=Praia"`,
+      `curl -X POST https://a.dev -H "Content-Type: application/x-www-form-urlencoded" -d "name=fogo&city=Praia"`,
     );
     expect(request.body.type).toBe("urlencoded");
     expect(request.body.form.map((f) => [f.key, f.value])).toEqual([
-      ["name", "volt"],
+      ["name", "fogo"],
       ["city", "Praia"],
     ]);
   });
@@ -175,7 +175,7 @@ describe("bodies", () => {
   });
 
   it("imports multipart form fields", () => {
-    const request = parse(`curl -X POST https://a.dev -F "name=volt" -F "city=Praia"`);
+    const request = parse(`curl -X POST https://a.dev -F "name=fogo" -F "city=Praia"`);
     expect(request.body.type).toBe("form");
     expect(request.body.form).toHaveLength(2);
   });
@@ -210,10 +210,10 @@ describe("bodies", () => {
   });
 
   it("preserves a multiline JSON body", () => {
-    const command = `curl -X POST https://a.dev -d '{\n  "name": "volt",\n  "city": "Praia"\n}'`;
+    const command = `curl -X POST https://a.dev -d '{\n  "name": "fogo",\n  "city": "Praia"\n}'`;
     const request = parse(command);
     expect(request.body.raw).toContain("\n");
-    expect(JSON.parse(request.body.raw)).toEqual({ name: "volt", city: "Praia" });
+    expect(JSON.parse(request.body.raw)).toEqual({ name: "fogo", city: "Praia" });
   });
 
   it("preserves unicode in a body", () => {
@@ -236,14 +236,14 @@ describe("authorization", () => {
   });
 
   it("turns -u into basic auth", () => {
-    const request = parse(`curl https://a.dev -u volt:s3cret`);
-    expect(request.auth).toMatchObject({ type: "basic", username: "volt", password: "s3cret" });
+    const request = parse(`curl https://a.dev -u fogo:s3cret`);
+    expect(request.auth).toMatchObject({ type: "basic", username: "fogo", password: "s3cret" });
   });
 
   it("decodes a Basic header", () => {
-    // "volt:s3cret"
-    const request = parse(`curl https://a.dev -H "Authorization: Basic dm9sdDpzM2NyZXQ="`);
-    expect(request.auth).toMatchObject({ type: "basic", username: "volt", password: "s3cret" });
+    // "fogo:s3cret"
+    const request = parse(`curl https://a.dev -H "Authorization: Basic Zm9nbzpzM2NyZXQ="`);
+    expect(request.auth).toMatchObject({ type: "basic", username: "fogo", password: "s3cret" });
   });
 
   it("leaves an unrecognised Authorization scheme as a header", () => {

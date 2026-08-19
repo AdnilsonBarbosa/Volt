@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Volt",
+  "productName": "Fogo",
   "version": "0.1.0",
-  "identifier": "com.volt.api-client",
+  "identifier": "com.fogo.api-client",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,12 +12,13 @@
   "app": {
     "windows": [
       {
-        "title": "Volt",
+        "title": "Fogo",
         "width": 1440,
         "height": 900,
         "minWidth": 960,
         "minHeight": 600,
-        "center": true
+        "center": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -27,12 +28,12 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "publisher": "Volt",
-    "copyright": "Copyright © 2026 Volt",
+    "publisher": "Adnilson Barbosa",
+    "copyright": "Copyright © 2026 Adnilson Barbosa",
     "category": "DeveloperTool",
     "licenseFile": "../LICENSE.txt",
-    "shortDescription": "A fast API client for developers",
-    "longDescription": "Volt is a desktop API client for building, sending and inspecting HTTP requests. It imports Postman collections, OpenAPI documents and cURL commands, generates code in twelve languages, and previews PDF and image responses without leaving the app.",
+    "shortDescription": "Fast API Client",
+    "longDescription": "Fogo is a desktop API client for building, sending and inspecting HTTP requests. It imports Postman collections, OpenAPI documents and cURL commands, generates code in twelve languages, and previews PDF and image responses without leaving the app.",
     "resources": ["../THIRD_PARTY_NOTICES.txt"],
     "icon": [
       "icons/32x32.png",

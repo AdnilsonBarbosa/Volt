@@ -4,7 +4,7 @@
  * One row, one iteration: each column becomes a variable for that pass, so a
  * single "create user" request can be run against fifty rows of a spreadsheet
  * without fifty copies of the request. This is what a collection runner is
- * for, and it is the piece Volt was missing.
+ * for, and it is the piece Fogo was missing.
  *
  * Pure and synchronous. Reading the file is the caller's business; everything
  * that can go wrong with the *contents* is decided here, where it can be

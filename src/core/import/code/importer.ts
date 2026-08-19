@@ -34,7 +34,7 @@ export const codeImporter: Importer = {
     if (!detection.language) {
       throw new ImportError(
         "The language of this snippet was not recognised.",
-        `Volt reads ${CODE_LANGUAGES.map((l) => l.label).join(", ")}.`,
+        `Fogo reads ${CODE_LANGUAGES.map((l) => l.label).join(", ")}.`,
       );
     }
 

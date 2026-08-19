@@ -152,7 +152,7 @@ export const isJsonWithVariables = (text: string): boolean =>
  * their body.
  */
 function sentinelPrefix(text: string): string {
-  let prefix = "__VOLT_VAR_";
+  let prefix = "__FOGO_VAR_";
   while (text.includes(prefix)) prefix += "_";
   return prefix;
 }
@@ -196,7 +196,7 @@ export function formatJsonWithVariables(text: string, indent: number | undefined
 
   let formatted = JSON.stringify(value, null, indent);
 
-  // Longest first, so `__VOLT_VAR_1__` is never eaten by `__VOLT_VAR_11__`.
+  // Longest first, so `__FOGO_VAR_1__` is never eaten by `__FOGO_VAR_11__`.
   for (let i = swapped.length - 1; i >= 0; i -= 1) {
     formatted = formatted.split(`"${prefix}${i}__"`).join(swapped[i].text);
   }

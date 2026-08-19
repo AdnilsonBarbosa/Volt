@@ -2,7 +2,7 @@
    Design tokens
    ===========================================================================
 
-   Every visual decision in Volt resolves to something in this file. A value
+   Every visual decision in Fogo resolves to something in this file. A value
    written directly into a component is a value nobody can change consistently
    later, so the rule is simple: if it affects how the product looks, it is a
    token.

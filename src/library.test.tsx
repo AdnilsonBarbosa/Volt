@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Phase 2 UI integration tests.
  *
  * The components, stores and dialogs are real; only the IPC boundary is
@@ -47,7 +47,7 @@ class FakeBackend {
           ],
           activeWorkspaceId: "ws-1",
           state: this.state,
-          databasePath: "C:/volt.db",
+          databasePath: "C:/fogo.db",
           schemaVersion: 1,
           storageWarning: null,
         };
@@ -262,7 +262,7 @@ describe("first run", () => {
 
   it("shows the workspace name in the top bar", async () => {
     await boot();
-    // The picker shows the name, not the id: it is Volt's own dropdown now,
+    // The picker shows the name, not the id: it is Fogo's own dropdown now,
     // because the platform's popup could not be styled to match the app.
     expect(screen.getByRole("combobox", { name: "Workspace" }).textContent).toContain(
       "Local Workspace",

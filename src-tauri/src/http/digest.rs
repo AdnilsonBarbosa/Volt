@@ -1,7 +1,7 @@
 //! HTTP Digest authentication (RFC 7616, and the RFC 2069 shape servers still
 //! emit).
 //!
-//! Unlike every other scheme Volt supports, Digest cannot be computed from the
+//! Unlike every other scheme Fogo supports, Digest cannot be computed from the
 //! request alone: the server has to be asked first. The client sends the
 //! request, receives `401` with a `WWW-Authenticate: Digest …` challenge, and
 //! re-sends it with a response derived from the challenge, the credentials and
@@ -113,7 +113,7 @@ impl DigestError {
                 "The server's Digest challenge is missing a realm or a nonce.".into()
             }
             DigestError::Unsupported(what) => {
-                format!("The server asked for {what}, which Volt does not support.")
+                format!("The server asked for {what}, which Fogo does not support.")
             }
         }
     }

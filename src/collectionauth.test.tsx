@@ -69,7 +69,7 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
         ],
         activeWorkspaceId: "ws-1",
         state: {},
-        databasePath: "C:/volt.db",
+        databasePath: "C:/fogo.db",
         schemaVersion: 5,
         storageWarning: null,
         environments: [],

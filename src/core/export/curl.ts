@@ -5,7 +5,7 @@
  * Code panel shows — one implementation, one set of escaping rules.
  *
  * A script is a handout, not a backup: literal credentials become
- * `YOUR_TOKEN`-style placeholders. Use the Volt format to back a collection up.
+ * `YOUR_TOKEN`-style placeholders. Use the Fogo format to back a collection up.
  */
 import { generateCode } from "../codegen";
 import { hasLiteralCredentials, placeholderAuth, placeholderRows } from "../redact";
@@ -49,7 +49,7 @@ export const curlFormat: ExportFormat = {
       `# ${tree.name}`,
       ...(tree.description ? tree.description.split("\n").map((line) => `# ${line}`) : []),
       "#",
-      "# Exported from Volt.",
+      "# Exported from Fogo.",
     ];
 
     const variables = exportableVariables(tree).filter((v) => v.enabled && v.name !== "");

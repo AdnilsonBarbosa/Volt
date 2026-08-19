@@ -1,4 +1,4 @@
-# Volt 0.1.0 Beta — Release Verification Report
+# Fogo 0.1.0 Beta — Release Verification Report
 
 Date: 2026-08-11
 Build: 0.1.0, channel `beta`
@@ -18,7 +18,7 @@ names the evidence that produced it.
 | 2 | Automated tests — frontend | PASS | 882 tests, 0 failures |
 | 3 | Binary integrity (responses byte-exact) | PASS | SHA-256 compared in `binary_test.rs` |
 | 4 | Secrets — logs | PASS | real 338,971-byte log, 22/22 redacted |
-| 5 | Secrets — database and WAL | PASS | sentinel absent from `volt.db` + 3 MB WAL |
+| 5 | Secrets — database and WAL | PASS | sentinel absent from `fogo.db` + 3 MB WAL |
 | 6 | Secrets — response bodies | PASS | scrub applied in `engine.rs:504` + test |
 | 7 | Multi-instance safety | PASS | 3 tests, `PRAGMA integrity_check` clean |
 | 8 | Stress / sustained use | PASS | 5 tests: 50 sends, 10 cancels, 5 MB bodies |
@@ -46,7 +46,7 @@ names the evidence that produced it.
 | Suite | Tests | What it establishes |
 |---|---|---|
 | unit (`src/`) | 203 | engine, variables, storage, security, import/export, codegen |
-| `concurrency_test.rs` | 3 | two Volt instances on one database file |
+| `concurrency_test.rs` | 3 | two Fogo instances on one database file |
 | `stress_test.rs` | 5 | sustained sending, cancellation, large bodies |
 
 Run with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 cargo test -j 2`
@@ -92,13 +92,13 @@ encoding round-trip can corrupt them.
 
 ## 4. Secrets
 
-Sentinel used: `VOLT_SECRET_RELEASE_TEST_918273`.
+Sentinel used: `FOGO_SECRET_RELEASE_TEST_918273`.
 
 | Surface | Method | Result |
 |---|---|---|
-| Log file | case-sensitive search of a real 338,971-byte `volt.log` | **PASS** — 22 `Authorization` occurrences, 22 of them `<redacted>`; zero `Bearer`, `password`, `api-key` |
-| `volt.db` | raw byte search of the database file | **PASS** — stored header is `"key":"Authorization","value":""` |
-| `volt.db-wal` | raw byte search of a 3 MB WAL | **PASS** — sentinel absent |
+| Log file | case-sensitive search of a real 338,971-byte `fogo.log` | **PASS** — 22 `Authorization` occurrences, 22 of them `<redacted>`; zero `Bearer`, `password`, `api-key` |
+| `fogo.db` | raw byte search of the database file | **PASS** — stored header is `"key":"Authorization","value":""` |
+| `fogo.db-wal` | raw byte search of a 3 MB WAL | **PASS** — sentinel absent |
 | Response bodies | `engine.rs:504` scrub + test | **PASS** |
 | Generated code | export tests | **PASS** — placeholders such as `YOUR_API_TOKEN` |
 | History | `redact_url_query` before storage | **PASS** — template URL stored, not the resolved one |
@@ -158,7 +158,7 @@ typed again, so the code cannot disagree with the manifest.
 
 ## 7. Privacy
 
-**PASS.** Volt makes no network connection of its own: no telemetry, no
+**PASS.** Fogo makes no network connection of its own: no telemetry, no
 analytics, no crash reporting, no update check. The only traffic leaving the
 machine is a request the user wrote and sent.
 
@@ -176,8 +176,8 @@ This was verified against the **shipped bundle**, not just the source. Scanning
 Searching the whole frontend for `fetch`, `XMLHttpRequest`, `WebSocket`,
 `EventSource`, `axios` or `sendBeacon` against an absolute URL returns matches
 only inside `.test.ts` files. Those are fixtures for the code *import* parser —
-JavaScript snippets Volt reads and parses, never executes — and test files are
-not in the bundle. No shipped code path issues a request Volt did not receive
+JavaScript snippets Fogo reads and parses, never executes — and test files are
+not in the bundle. No shipped code path issues a request Fogo did not receive
 from the user.
 
 Secrets live in Windows Credential Manager. The database holds the *name* of a
@@ -204,12 +204,12 @@ All four match what the release notes tell the user.
 
 | | |
 |---|---|
-| File | `Volt_0.1.0_x64-setup.exe` |
+| File | `Fogo_0.1.0_x64-setup.exe` |
 | Size | 5,135,252 bytes (4.90 MB) |
 | SHA-256 | `93947D3BA6396919F13EB3634888E724DC3952C54366A79853E593F62AB94F03` |
 | Built | 2026-08-11 22:30:36 |
 | Type | NSIS, `currentUser` — no administrator rights |
-| Payload | `volt.exe` 18,051,584 bytes, compressed to 27.9% |
+| Payload | `fogo.exe` 18,051,584 bytes, compressed to 27.9% |
 
 **Freshness verified, not assumed.** An earlier installer was found dated
 *before* the P1 secret fix and was deleted rather than shipped. For this one,
@@ -223,7 +223,7 @@ the bundler's own final line and then stat-ing the file.
 
 ### Installed binary vs built binary
 
-The installed `volt.exe` and `target/release/volt.exe` have identical size but
+The installed `fogo.exe` and `target/release/fogo.exe` have identical size but
 different SHA-256. Investigated rather than waved through: exactly **three
 bytes** differ, at offset `0x00D865E2`.
 
@@ -239,10 +239,10 @@ the 18 MB image is identical.
 
 ### Data survival — executed, not inferred
 
-Baseline SHA-256 taken of a **real database** (86,016-byte `volt.db`, a 3 MB
+Baseline SHA-256 taken of a **real database** (86,016-byte `fogo.db`, a 3 MB
 WAL and a 360,983-byte log), backed up first, then:
 
-| Step | volt.db | volt.db-shm | volt.db-wal | volt.log |
+| Step | fogo.db | fogo.db-shm | fogo.db-wal | fogo.log |
 |---|---|---|---|---|
 | Install over existing data | unchanged | unchanged | unchanged | unchanged |
 | Reinstall over the install | unchanged | unchanged | unchanged | unchanged |
@@ -252,7 +252,7 @@ WAL and a 360,983-byte log), backed up first, then:
 All four files matched their baseline hash at every step. **Item 45 PASS,
 item 46 PASS.**
 
-Uninstall also removed `volt.exe`, `uninstall.exe` and `_up_`, and removed the
+Uninstall also removed `fogo.exe`, `uninstall.exe` and `_up_`, and removed the
 `HKCU` uninstall registry entry, while leaving the data directory in place.
 
 **Not executed:** the uninstaller with *Delete application data* **ticked**.
@@ -274,11 +274,11 @@ path is understood from the generated script (below) but is marked
 
 | Pri | Defect | Consequence |
 |---|---|---|
-| P2 | Volt installs into `%LOCALAPPDATA%\Volt`, the same folder it stores data in | Nothing destructive — proven by the four-step cycle above. `installer.nsi:504` sets `$INSTDIR` there, and `:774` removes it with a non-recursive `RMDir`, which is the *only* reason data survives. The two directories still belong apart. |
-| P2 | The uninstaller's *Delete application data* checkbox does not delete application data | `installer.nsi:824` gates `:836-837`, which recursively clear `%APPDATA%\com.volt.api-client` and `%LOCALAPPDATA%\com.volt.api-client`. A user who ticks it to erase their history and tokens is told nothing and keeps all of it. |
+| P2 | Fogo installs into `%LOCALAPPDATA%\Fogo`, the same folder it stores data in | Nothing destructive — proven by the four-step cycle above. `installer.nsi:504` sets `$INSTDIR` there, and `:774` removes it with a non-recursive `RMDir`, which is the *only* reason data survives. The two directories still belong apart. |
+| P2 | The uninstaller's *Delete application data* checkbox does not delete application data | `installer.nsi:824` gates `:836-837`, which recursively clear `%APPDATA%\com.fogo.api-client` and `%LOCALAPPDATA%\com.fogo.api-client`. A user who ticks it to erase their history and tokens is told nothing and keeps all of it. |
 
 **A correction I had to make to my own earlier finding.** I had written that
-the checkbox "targets a folder Volt never writes to" and was therefore inert.
+the checkbox "targets a folder Fogo never writes to" and was therefore inert.
 Inspecting the live machine disproved that: both directories exist and hold
 86 MB — `.window-state.json` (window position) and `EBWebView` (the WebView2
 browser profile). The checkbox is therefore *not* inert; it deletes the window
@@ -317,7 +317,7 @@ These are listed so nobody mistakes silence for a pass.
 
 ## 12. Verdict
 
-**Volt 0.1.0 Beta is fit to ship as a beta.** No P0 is open. Every automated
+**Fogo 0.1.0 Beta is fit to ship as a beta.** No P0 is open. Every automated
 suite passes, the installer exists and is provably built from the fixed source,
 and user data survives install, reinstall and uninstall with unchanged hashes.
 

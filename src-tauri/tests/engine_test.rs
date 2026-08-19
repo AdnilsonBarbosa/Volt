@@ -6,8 +6,8 @@
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::http::engine::{apply_params, Engine};
-use volt_lib::http::types::{BodySpec, BodyType, DigestCredentials, KeyValue, RequestSpec};
+use fogo_lib::http::engine::{apply_params, Engine};
+use fogo_lib::http::types::{BodySpec, BodyType, DigestCredentials, KeyValue, RequestSpec};
 
 // ---------------------------------------------------------------------------
 // Local echo server: reflects method, path and every request header as JSON.
@@ -50,7 +50,7 @@ fn build_echo_response(raw_request: &str) -> Vec<u8> {
     .to_string();
 
     format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nX-Test-Header: volt-ok\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nX-Test-Header: fogo-ok\r\nConnection: close\r\n\r\n{}",
         payload.len(),
         payload
     )
@@ -182,19 +182,19 @@ fn temp_file(name: &str, contents: &[u8]) -> std::path::PathBuf {
 
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!(
-        "volt-upload-{}-{unique}-{name}",
+        "fogo-upload-{}-{unique}-{name}",
         std::process::id()
     ));
     std::fs::write(&path, contents).expect("write temp file");
     path
 }
 
-fn echoed(res: &volt_lib::http::types::HttpResult) -> serde_json::Value {
+fn echoed(res: &fogo_lib::http::types::HttpResult) -> serde_json::Value {
     serde_json::from_str(&res.body)
         .unwrap_or_else(|e| panic!("response body is not JSON ({e}): {}", res.body))
 }
 
-fn response_header(res: &volt_lib::http::types::HttpResult, key: &str) -> Option<String> {
+fn response_header(res: &fogo_lib::http::types::HttpResult, key: &str) -> Option<String> {
     res.headers
         .iter()
         .find(|h| h.key.eq_ignore_ascii_case(key))
@@ -217,7 +217,7 @@ async fn get_returns_status_body_headers_and_timing() {
     assert_eq!(res.http_version.as_deref(), Some("HTTP/1.1"));
     assert!(res.body_bytes > 0, "body should not be empty");
     assert_eq!(res.body_bytes as usize, res.body.len());
-    assert_eq!(response_header(&res, "x-test-header").as_deref(), Some("volt-ok"));
+    assert_eq!(response_header(&res, "x-test-header").as_deref(), Some("fogo-ok"));
     assert_eq!(echoed(&res)["method"], "GET");
     assert_eq!(echoed(&res)["path"], "/users");
 }
@@ -229,7 +229,7 @@ async fn post_json_sends_body_and_defaults_content_type() {
     let mut req = spec("POST", &format!("http://{addr}/post"));
     req.body = BodySpec {
         body_type: BodyType::Json,
-        raw: Some(r#"{"name":"volt"}"#.into()),
+        raw: Some(r#"{"name":"fogo"}"#.into()),
         form: None,
         graphql_variables: None,
     };
@@ -239,7 +239,7 @@ async fn post_json_sends_body_and_defaults_content_type() {
 
     let echo = echoed(&res);
     assert_eq!(echo["method"], "POST");
-    assert_eq!(echo["body"], r#"{"name":"volt"}"#);
+    assert_eq!(echo["body"], r#"{"name":"fogo"}"#);
     assert_eq!(echo["headers"]["content-type"], "application/json");
 }
 
@@ -290,7 +290,7 @@ async fn a_graphql_body_with_broken_variables_is_refused_before_sending() {
 // ---------------------------------------------------------------------------
 
 const DIGEST_CHALLENGE: &str =
-    "Digest realm=\"test@volt\", qop=\"auth\", algorithm=MD5, nonce=\"dcd98b7102dd2f0e\", opaque=\"5ccc069c\"";
+    "Digest realm=\"test@fogo\", qop=\"auth\", algorithm=MD5, nonce=\"dcd98b7102dd2f0e\", opaque=\"5ccc069c\"";
 
 fn with_digest(mut req: RequestSpec, username: &str, password: &str) -> RequestSpec {
     req.digest = Some(DigestCredentials {
@@ -306,7 +306,7 @@ async fn a_digest_challenge_is_answered_and_the_request_retried() {
     let engine = Engine::new();
     let req = with_digest(
         spec("GET", &format!("http://{addr}/secure/data")),
-        "volt",
+        "fogo",
         "s3cret",
     );
 
@@ -317,8 +317,8 @@ async fn a_digest_challenge_is_answered_and_the_request_retried() {
 
     let sent = echoed(&res)["authorization"].as_str().unwrap().to_string();
     assert!(sent.starts_with("Digest "));
-    assert!(sent.contains("username=\"volt\""));
-    assert!(sent.contains("realm=\"test@volt\""));
+    assert!(sent.contains("username=\"fogo\""));
+    assert!(sent.contains("realm=\"test@fogo\""));
     assert!(sent.contains("nonce=\"dcd98b7102dd2f0e\""));
     assert!(sent.contains("uri=\"/secure/data\""), "got {sent}");
     assert!(sent.contains("qop=auth"));
@@ -336,7 +336,7 @@ async fn the_digest_response_matches_what_the_server_would_compute() {
     let engine = Engine::new();
     let req = with_digest(
         spec("POST", &format!("http://{addr}/secure/data?page=2")),
-        "volt",
+        "fogo",
         "s3cret",
     );
 
@@ -349,10 +349,10 @@ async fn the_digest_response_matches_what_the_server_would_compute() {
         .and_then(|value| value.strip_suffix('"'))
         .expect("a client nonce");
 
-    let challenge = volt_lib::http::digest::parse_challenge(DIGEST_CHALLENGE).unwrap();
-    let expected = volt_lib::http::digest::authorization(
+    let challenge = fogo_lib::http::digest::parse_challenge(DIGEST_CHALLENGE).unwrap();
+    let expected = fogo_lib::http::digest::authorization(
         &challenge,
-        "volt",
+        "fogo",
         "s3cret",
         "POST",
         "/secure/data?page=2",
@@ -369,13 +369,13 @@ async fn a_wrong_digest_password_produces_a_different_response() {
     let engine = Engine::new();
 
     let right = engine
-        .execute(with_digest(spec("GET", &format!("http://{addr}/x")), "volt", "s3cret"))
+        .execute(with_digest(spec("GET", &format!("http://{addr}/x")), "fogo", "s3cret"))
         .await;
     let wrong = engine
-        .execute(with_digest(spec("GET", &format!("http://{addr}/x")), "volt", "wrong"))
+        .execute(with_digest(spec("GET", &format!("http://{addr}/x")), "fogo", "wrong"))
         .await;
 
-    let of = |res: &volt_lib::http::types::HttpResult| {
+    let of = |res: &fogo_lib::http::types::HttpResult| {
         echoed(res)["authorization"]
             .as_str()
             .unwrap()
@@ -405,7 +405,7 @@ async fn a_request_without_digest_credentials_keeps_the_401() {
 async fn a_401_that_is_not_digest_is_returned_untouched() {
     let addr = digest_server("Basic realm=\"legacy\"").await;
     let engine = Engine::new();
-    let req = with_digest(spec("GET", &format!("http://{addr}/secure")), "volt", "s3cret");
+    let req = with_digest(spec("GET", &format!("http://{addr}/secure")), "fogo", "s3cret");
 
     let res = engine.execute(req).await;
 
@@ -417,7 +417,7 @@ async fn a_401_that_is_not_digest_is_returned_untouched() {
 async fn a_challenge_asking_only_for_auth_int_is_refused_with_a_reason() {
     let addr = digest_server("Digest realm=\"r\", nonce=\"n\", qop=\"auth-int\"").await;
     let engine = Engine::new();
-    let req = with_digest(spec("GET", &format!("http://{addr}/secure")), "volt", "s3cret");
+    let req = with_digest(spec("GET", &format!("http://{addr}/secure")), "fogo", "s3cret");
 
     let res = engine.execute(req).await;
 
@@ -432,7 +432,7 @@ async fn a_digest_retry_carries_the_body_a_second_time() {
     // would arrive empty on the one that counts.
     let addr = digest_server(DIGEST_CHALLENGE).await;
     let engine = Engine::new();
-    let mut req = with_digest(spec("POST", &format!("http://{addr}/secure")), "volt", "s3cret");
+    let mut req = with_digest(spec("POST", &format!("http://{addr}/secure")), "fogo", "s3cret");
     req.body = BodySpec {
         body_type: BodyType::Json,
         raw: Some(r#"{"keep":"me"}"#.into()),
@@ -500,7 +500,7 @@ async fn urlencoded_body_is_encoded_with_the_right_content_type() {
         body_type: BodyType::UrlEncoded,
         raw: None,
         form: Some(vec![
-            kv("name", "volt client", true),
+            kv("name", "fogo client", true),
             kv("skipped", "x", false),
         ]),
         graphql_variables: None,
@@ -512,7 +512,7 @@ async fn urlencoded_body_is_encoded_with_the_right_content_type() {
         echo["headers"]["content-type"],
         "application/x-www-form-urlencoded"
     );
-    assert_eq!(echo["body"], "name=volt+client");
+    assert_eq!(echo["body"], "name=fogo+client");
 }
 
 #[tokio::test]
@@ -578,14 +578,14 @@ async fn enabled_params_reach_the_query_string() {
     let engine = Engine::new();
     let mut req = spec("GET", &format!("http://{addr}/search"));
     req.params = vec![
-        kv("q", "volt", true),
+        kv("q", "fogo", true),
         kv("page", "2", true),
         kv("draft", "1", false),
     ];
 
     let res = engine.execute(req).await;
     let path = echoed(&res)["path"].as_str().unwrap_or_default().to_string();
-    assert!(path.contains("q=volt"), "path: {path}");
+    assert!(path.contains("q=fogo"), "path: {path}");
     assert!(path.contains("page=2"), "path: {path}");
     assert!(!path.contains("draft"), "disabled param leaked: {path}");
 }
@@ -594,9 +594,9 @@ async fn enabled_params_reach_the_query_string() {
 fn apply_params_is_idempotent_with_the_url_bar() {
     // The UI keeps the URL and the params table in sync, so the same pair
     // arrives twice. Applying it must not duplicate the key.
-    let mut url = reqwest::Url::parse("http://localhost/search?q=volt").unwrap();
-    apply_params(&mut url, &[kv("q", "volt", true)]);
-    assert_eq!(url.as_str(), "http://localhost/search?q=volt");
+    let mut url = reqwest::Url::parse("http://localhost/search?q=fogo").unwrap();
+    apply_params(&mut url, &[kv("q", "fogo", true)]);
+    assert_eq!(url.as_str(), "http://localhost/search?q=fogo");
 }
 
 #[test]

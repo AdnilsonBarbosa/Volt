@@ -98,7 +98,7 @@ export function TopBar({ onOpenSearch, onOpenImport, onOpenSettings }: TopBarPro
           <div className="brand-icon">
             <Zap size={13} strokeWidth={2.5} />
           </div>
-          <span className="brand-name">Volt</span>
+          <span className="brand-name">Fogo</span>
         </div>
 
         <div className="workspace-picker">

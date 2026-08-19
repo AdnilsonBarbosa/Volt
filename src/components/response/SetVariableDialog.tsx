@@ -96,7 +96,7 @@ export function SetVariableDialog({
         </Select>
         <p className="field-hint">
           {target === SESSION_TARGET
-            ? "Kept in memory until Volt closes. Nothing is written to disk."
+            ? "Kept in memory until Fogo closes. Nothing is written to disk."
             : existing
               ? "A variable with this name already exists there and will be updated, not duplicated."
               : "Saved into that environment."}
@@ -107,7 +107,7 @@ export function SetVariableDialog({
         <Checkbox checked={secret} label="Secret" onChange={setSecret} />
         <p className="field-hint">
           {secret
-            ? "Stored in the system credential store, never in Volt's database, and shown masked."
+            ? "Stored in the system credential store, never in Fogo's database, and shown masked."
             : "Stored as ordinary text and visible in the environment editor."}
         </p>
       </div>

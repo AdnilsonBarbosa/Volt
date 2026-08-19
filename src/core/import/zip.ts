@@ -148,7 +148,7 @@ export async function readZip(bytes: Uint8Array): Promise<ZipReadResult> {
 
   if (directoryOffset === ZIP64_SENTINEL || count === 0xffff) {
     throw new ZipError(
-      "This zip uses the ZIP64 format, which Volt does not read.",
+      "This zip uses the ZIP64 format, which Fogo does not read.",
       "Unzip it and choose the files instead.",
     );
   }
@@ -177,7 +177,7 @@ export async function readZip(bytes: Uint8Array): Promise<ZipReadResult> {
     if (!isInteresting(name)) continue;
 
     if (compressedSize === ZIP64_SENTINEL || uncompressedSize === ZIP64_SENTINEL) {
-      skipped.push({ name, reason: "too large for the zip format Volt reads" });
+      skipped.push({ name, reason: "too large for the zip format Fogo reads" });
       continue;
     }
 

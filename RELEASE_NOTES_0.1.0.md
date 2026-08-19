@@ -1,4 +1,4 @@
-# Volt 0.1.0 Beta
+# Fogo 0.1.0 Beta
 
 A desktop API client for building, sending and inspecting HTTP requests.
 Windows first, built on Tauri and Rust rather than Electron.
@@ -21,7 +21,7 @@ format itself, shows a preview before writing anything, and warns about
 anything it could not carry across rather than dropping it silently.
 
 **Credentials stay in the operating system's vault.** Secrets go to Windows
-Credential Manager, never into Volt's own database — verified by a test that
+Credential Manager, never into Fogo's own database — verified by a test that
 searches the raw database file for a sentinel value.
 
 **Variables where you write them.** `{{baseUrl}}` is highlighted in the URL,
@@ -58,7 +58,7 @@ create it; the request itself keeps the template.
 ### Collections
 - Workspaces, collections, nested folders, saved requests
 - Rename, duplicate, move, delete, reorder
-- Export as Volt's own format, Postman v2.1, a cURL script, or documentation
+- Export as Fogo's own format, Postman v2.1, a cURL script, or documentation
   (Markdown or a self-contained HTML page)
 
 ### Responses
@@ -89,8 +89,8 @@ own application.
 
 ## Installation
 
-1. Run `Volt_0.1.0_x64-setup.exe`.
-2. Volt installs for the current user — no administrator rights needed.
+1. Run `Fogo_0.1.0_x64-setup.exe`.
+2. Fogo installs for the current user — no administrator rights needed.
 3. Launch it from the Start menu.
 
 **Windows will warn you** that the publisher is unknown. This build is not
@@ -108,11 +108,11 @@ fetches it.
 | Format | Notes |
 | --- | --- |
 | Postman collection v2.0 / v2.1 | Folders, auth, bodies, variables, file fields |
-| Postman environment | Imported as a Volt environment |
+| Postman environment | Imported as a Fogo environment |
 | OpenAPI 3.0 / 3.1 | JSON and YAML |
 | Swagger 2.0 | JSON and YAML |
 | cURL | Pasting one into the URL bar expands the whole request |
-| Volt collection | Volt's own export format |
+| Fogo collection | Fogo's own export format |
 | Code snippets | JavaScript, Python, PHP, Go, Java, C#, Dart, Ruby |
 
 Imported code is **parsed, never executed**.
@@ -135,9 +135,9 @@ These are deliberate for 0.1.0, not defects:
   secret store is already selected per platform, but no macOS or Linux build
   has been produced or tested.
 - **No cloud, accounts, teams or sync.** Everything is local.
-- **No automatic updates.** Volt never contacts a server on its own. You
+- **No automatic updates.** Fogo never contacts a server on its own. You
   install a new build yourself.
-- **No proxy settings.** Volt uses the system trust store for TLS but has no
+- **No proxy settings.** Fogo uses the system trust store for TLS but has no
   proxy configuration screen.
 - **No cookie jar UI.** Cookies are kept for the session by the HTTP engine,
   but there is no screen to inspect or edit them.
@@ -160,15 +160,15 @@ These are deliberate for 0.1.0, not defects:
 
 ## Known issues
 
-- **Volt installs into the same folder it keeps your data in**
-  (`%LOCALAPPDATA%\Volt`). Nothing destructive follows from it today —
+- **Fogo installs into the same folder it keeps your data in**
+  (`%LOCALAPPDATA%\Fogo`). Nothing destructive follows from it today —
   neither installing nor uninstalling removes that folder's contents — but the
   two belong apart and will be separated in a later build.
 - **The uninstaller's *Delete application data* checkbox does not delete your
   data.** It clears the saved window position and the WebView browser cache
-  (`com.volt.api-client`), not your collections, environments, history or
-  settings — those are in `%LOCALAPPDATA%\Volt\volt.db` and are left in place.
-  If you tick it to erase what Volt knows about you, it will not do that. See
+  (`com.fogo.api-client`), not your collections, environments, history or
+  settings — those are in `%LOCALAPPDATA%\Fogo\fogo.db` and are left in place.
+  If you tick it to erase what Fogo knows about you, it will not do that. See
   *Uninstall* for how to remove your data properly.
 - The interface has been reviewed at 1920×1080. Other resolutions and Windows
   display scaling above 100% have not been verified.
@@ -179,25 +179,25 @@ These are deliberate for 0.1.0, not defects:
 
 | What | Where |
 | --- | --- |
-| Database (collections, environments, history, settings) | `%LOCALAPPDATA%\Volt\volt.db` |
-| Logs | `%LOCALAPPDATA%\Volt\logs\volt.log` |
-| Secrets | Windows Credential Manager, under `volt` |
-| Application | `%LOCALAPPDATA%\Volt` |
-| Window position and size | `%APPDATA%\com.volt.api-client\.window-state.json` |
-| WebView cache (regenerated freely) | `%LOCALAPPDATA%\com.volt.api-client\EBWebView` |
+| Database (collections, environments, history, settings) | `%LOCALAPPDATA%\Fogo\fogo.db` |
+| Logs | `%LOCALAPPDATA%\Fogo\logs\fogo.log` |
+| Secrets | Windows Credential Manager, under `fogo` |
+| Application | `%LOCALAPPDATA%\Fogo` |
+| Window position and size | `%APPDATA%\com.fogo.api-client\.window-state.json` |
+| WebView cache (regenerated freely) | `%LOCALAPPDATA%\com.fogo.api-client\EBWebView` |
 
 The application installs into the same folder its data lives in. Uninstalling
-removes `volt.exe`, `uninstall.exe` and the `_up_` resources folder, then tries
+removes `fogo.exe`, `uninstall.exe` and the `_up_` resources folder, then tries
 to remove the directory without recursing — so your database and logs are left
 behind. This has been tested rather than assumed: a full
 install → reinstall → uninstall → reinstall cycle was run against a real
 database, and all four data files came through with unchanged SHA-256 hashes at
 every step.
 
-The database is SQLite in WAL mode, so `volt.db-wal` and `volt.db-shm` sit
+The database is SQLite in WAL mode, so `fogo.db-wal` and `fogo.db-shm` sit
 beside it. Copy all three together if you back it up by hand.
 
-Running two copies of Volt at once is safe. WAL mode gives concurrent readers
+Running two copies of Fogo at once is safe. WAL mode gives concurrent readers
 and serialised writers, and the schema migrations are guarded, so two
 instances starting together each record every migration exactly once. This is
 covered by tests that write from two connections at the same time and then
@@ -211,14 +211,14 @@ a bearer token or an API key — sensitive header values are replaced with
 
 ## Privacy
 
-Volt makes **no network connection of its own**. It has no telemetry, no
+Fogo makes **no network connection of its own**. It has no telemetry, no
 analytics, no crash reporting and no update check. The only requests that
 leave your machine are the ones you write and send.
 
 This is verifiable rather than a promise: the source contains no hardcoded
 endpoint, and no updater or analytics dependency is compiled in.
 
-Secrets are stored by Windows, not by Volt. Volt's database holds the *name*
+Secrets are stored by Windows, not by Fogo. Fogo's database holds the *name*
 of a secret variable and the fact that it is secret; the value is in Credential
 Manager.
 
@@ -232,21 +232,21 @@ resolved one — precisely so a token in a query string is never recorded.
 Uninstall from Settings → Apps, or from the Start menu entry.
 
 **Uninstalling does not delete your data.** Collections, environments, history
-and settings stay in `%LOCALAPPDATA%\Volt` so that reinstalling or upgrading
+and settings stay in `%LOCALAPPDATA%\Fogo` so that reinstalling or upgrading
 keeps everything. To remove them, delete that folder yourself.
 
 The uninstaller offers a *Delete application data* checkbox. **In 0.1.0 it does
 not remove your data.** What it actually clears is the saved window position
 and the WebView browser cache — useful for a clean reinstall, but not the thing
 its label promises. Your collections, environments, history and settings stay
-in `%LOCALAPPDATA%\Volt\volt.db` whether you tick it or not.
+in `%LOCALAPPDATA%\Fogo\fogo.db` whether you tick it or not.
 
 **To really remove everything**, do both of these by hand after uninstalling:
 
-1. Delete `%LOCALAPPDATA%\Volt` — this is the database, the WAL files and the
+1. Delete `%LOCALAPPDATA%\Fogo` — this is the database, the WAL files and the
    logs.
 2. Open *Credential Manager* → *Windows Credentials* and remove the entries
-   under `volt` — these are your secret variable values, which are stored by
-   Windows and never by Volt.
+   under `fogo` — these are your secret variable values, which are stored by
+   Windows and never by Fogo.
 
 Neither the uninstaller nor the checkbox does step 2 for you.

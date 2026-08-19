@@ -34,7 +34,7 @@ export async function chooseFile(): Promise<string | null> {
  * Opens the OS folder picker.
  *
  * A folder rather than a file, for the git-backed collection format: the whole
- * point is that Volt owns a directory the user has explicitly chosen.
+ * point is that Fogo owns a directory the user has explicitly chosen.
  */
 export async function chooseFolder(title?: string): Promise<string | null> {
   if (!isTauri()) return null;
@@ -54,7 +54,7 @@ export async function chooseFolder(title?: string): Promise<string | null> {
  *
  * A blob and a synthetic link rather than a native save dialog: the webview
  * can produce the bytes itself, and this route needs no filesystem permission
- * for a file Volt has just written from data the user already had.
+ * for a file Fogo has just written from data the user already had.
  *
  * Returns false only if the document is not available — in a test, say.
  */

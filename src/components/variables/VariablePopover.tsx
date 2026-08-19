@@ -208,7 +208,7 @@ export function VariablePopover({
       {isCaptured ? (
         <>
           <p className="varpop-note">
-            This value came from a response and lasts until Volt closes. Running that request
+            This value came from a response and lasts until Fogo closes. Running that request
             again replaces it.
           </p>
           <div className="varpop-readonly">
@@ -277,7 +277,7 @@ export function VariablePopover({
           </div>
           {secret && (
             <p className="varpop-note">
-              Kept in the system credential store, never in the Volt database, and never shown
+              Kept in the system credential store, never in the Fogo database, and never shown
               again.
             </p>
           )}

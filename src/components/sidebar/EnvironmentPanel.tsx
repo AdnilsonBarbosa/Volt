@@ -235,7 +235,7 @@ function CapturedVariables() {
       </ul>
 
       <p className="env-footnote">
-        These last until Volt closes and are never written to disk.
+        These last until Fogo closes and are never written to disk.
       </p>
     </div>
   );

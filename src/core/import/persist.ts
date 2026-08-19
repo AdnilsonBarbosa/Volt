@@ -61,7 +61,7 @@ function toRequestInput(
     body: request.body,
     settings: { timeoutMs: 30000, followRedirects: true },
     auth: request.auth ?? emptyAuth(),
-    // Only Volt's own format carries these; everything else imports none.
+    // Only Fogo's own format carries these; everything else imports none.
     tests: request.tests ?? emptyTests(),
   };
 }

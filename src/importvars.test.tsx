@@ -50,7 +50,7 @@ class Backend {
           ],
           activeWorkspaceId: "ws-1",
           state: this.state,
-          databasePath: "C:/volt.db",
+          databasePath: "C:/fogo.db",
           schemaVersion: 2,
           storageWarning: null,
           environments: this.environments,
@@ -241,7 +241,7 @@ async function importText(user: ReturnType<typeof userEvent.setup>, content: str
 /**
  * A Postman collection's variables belong to the collection.
  *
- * Postman applies them whatever environment is selected, including none. Volt
+ * Postman applies them whatever environment is selected, including none. Fogo
  * used to import them into a new environment, so a freshly imported collection
  * showed every `{{variable}}` as missing until the user found and selected an
  * environment they had never asked for. They now land on the collection, which

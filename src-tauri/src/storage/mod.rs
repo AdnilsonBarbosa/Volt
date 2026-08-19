@@ -37,8 +37,8 @@ pub fn workspace_tree(
 
 /// Default location of the database file.
 ///
-/// Under the data directory, which is deliberately not the directory Volt is
+/// Under the data directory, which is deliberately not the directory Fogo is
 /// installed into — see [`crate::paths`].
 pub fn default_path() -> Option<std::path::PathBuf> {
-    Some(crate::paths::data_dir()?.join("volt.db"))
+    Some(crate::paths::data_dir()?.join("fogo.db"))
 }

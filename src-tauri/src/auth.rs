@@ -277,12 +277,12 @@ mod tests {
 
     #[test]
     fn basic_auth_encodes_the_credentials() {
-        // "volt:s3cret" in base64.
+        // "fogo:s3cret" in base64.
         assert_eq!(
-            apply(&basic("volt", "s3cret")),
+            apply(&basic("fogo", "s3cret")),
             AuthOutcome::Header {
                 name: "Authorization".into(),
-                value: "Basic dm9sdDpzM2NyZXQ=".into(),
+                value: "Basic Zm9nbzpzM2NyZXQ=".into(),
             }
         );
     }
@@ -467,12 +467,12 @@ mod tests {
     fn stripping_secrets_leaves_the_rest_of_the_config_intact() {
         let config = AuthConfig {
             auth_type: AuthType::Basic,
-            username: "volt".into(),
+            username: "fogo".into(),
             password: "s3cret".into(),
             ..Default::default()
         };
         let stored = config.without_secrets();
-        assert_eq!(stored.username, "volt");
+        assert_eq!(stored.username, "fogo");
         assert_eq!(stored.password, "", "the password must not reach SQLite");
         assert_eq!(stored.auth_type, AuthType::Basic);
     }

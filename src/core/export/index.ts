@@ -4,7 +4,7 @@
  * Three formats, one shape in: the `ExportTree` below, assembled from stored
  * rows. Adding a format is a function, the same way adding an importer is.
  *
- * Volt's own format is deliberately plain JSON with a version field and no
+ * Fogo's own format is deliberately plain JSON with a version field and no
  * cleverness — it is a backup you can read, diff and edit by hand, which a
  * format nobody can open is not.
  */
@@ -19,7 +19,7 @@ export interface ExportRequest {
   headers: KeyValue[];
   body: BodySpec;
   auth: AuthConfig;
-  /** Only Volt's own format carries these; Postman and cURL cannot. */
+  /** Only Fogo's own format carries these; Postman and cURL cannot. */
   tests?: RequestTests;
   description?: string;
 }
@@ -75,6 +75,6 @@ export function exportableVariables(tree: ExportTree) {
   }));
 }
 
-export { voltFormat } from "./volt";
+export { fogoFormat } from "./fogo";
 export { postmanFormat } from "./postman";
 export { curlFormat } from "./curl";

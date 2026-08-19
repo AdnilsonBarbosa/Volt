@@ -64,7 +64,7 @@ export interface NetworkStatus {
  *
  * Rejects with a sentence naming what was wrong — a proxy address that is not
  * one, a certificate file that is missing — and leaves the previous settings
- * running, so a typo cannot leave Volt unable to send anything.
+ * running, so a typo cannot leave Fogo unable to send anything.
  */
 export async function applyNetworkConfig(config: NetworkConfig): Promise<NetworkStatus> {
   return invoke<NetworkStatus>("apply_network_config", { config });

@@ -89,7 +89,7 @@ async function handle(cmd: string, args: Record<string, unknown>): Promise<unkno
     }
     case "default_collection_folder":
       folderCalls.push({ cmd, args });
-      return "C:/Users/barbo/Documents/Volt Collections/test-api";
+      return "C:/Users/barbo/Documents/Fogo Collections/test-api";
     case "list_environments":
       return [];
     case "list_history":
@@ -163,7 +163,7 @@ describe("saving a collection to a folder", () => {
   });
 
   it("asks nobody anything the first time", async () => {
-    // The complaint that changed this: having to pick a folder before Volt
+    // The complaint that changed this: having to pick a folder before Fogo
     // would write anything, when it knows perfectly well where to put it.
     const user = await boot();
     await menu(user, /^save to folder$/i);
@@ -172,7 +172,7 @@ describe("saving a collection to a folder", () => {
     expect(folderCalls[0].cmd).toBe("default_collection_folder");
     expect(folderCalls[1]).toEqual({
       cmd: "export_collection_folder",
-      args: { id: "c1", path: "C:/Users/barbo/Documents/Volt Collections/test-api" },
+      args: { id: "c1", path: "C:/Users/barbo/Documents/Fogo Collections/test-api" },
     });
     expect(openDialog).not.toHaveBeenCalled();
   });
@@ -228,7 +228,7 @@ describe("saving a collection to a folder", () => {
   });
 
   it("shows why a folder was refused", async () => {
-    folderError = "That folder already holds something that is not a Volt collection.";
+    folderError = "That folder already holds something that is not a Fogo collection.";
     const user = await boot();
     await menu(user, /^save to folder$/i);
 

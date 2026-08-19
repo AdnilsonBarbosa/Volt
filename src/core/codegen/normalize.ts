@@ -220,7 +220,7 @@ function normalizeBody(
       const query = value(spec.body.raw).trim();
       if (query === "") return empty;
 
-      // Generated code posts the same one JSON document Volt sends, so what
+      // Generated code posts the same one JSON document Fogo sends, so what
       // the user copies out behaves identically to what they just ran. Built
       // with JSON.stringify for the same reason Rust builds it with serde: a
       // query containing a quote breaks any hand-rolled interpolation.

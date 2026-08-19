@@ -4,13 +4,13 @@
 //! cargo test --test cleanup_test -- --ignored --nocapture
 //! ```
 
-use volt_lib::secrets::SecretStore;
-use volt_lib::storage::{collections, history, workspaces, Db};
+use fogo_lib::secrets::SecretStore;
+use fogo_lib::storage::{collections, history, workspaces, Db};
 
 #[test]
 #[ignore = "modifies the real application database"]
 fn remove_acceptance_fixture() {
-    let Some(path) = volt_lib::storage::default_path() else {
+    let Some(path) = fogo_lib::storage::default_path() else {
         println!("no data directory; nothing to clean");
         return;
     };

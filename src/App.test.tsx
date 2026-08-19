@@ -53,7 +53,7 @@ export function storageStub(cmd: string): unknown | undefined {
         ],
         activeWorkspaceId: "ws-1",
         state: {},
-        databasePath: "C:/volt.db",
+        databasePath: "C:/fogo.db",
         schemaVersion: 1,
         storageWarning: null,
       };
@@ -107,7 +107,7 @@ async function openRequest() {
 describe("first run", () => {
   it("shows a welcome state instead of an empty window", () => {
     render(<App />);
-    expect(screen.getByText(/welcome to volt/i)).toBeTruthy();
+    expect(screen.getByText(/welcome to fogo/i)).toBeTruthy();
   });
 
   it("shows the collections empty state in the sidebar", () => {
@@ -138,7 +138,7 @@ describe("sending a request", () => {
 
     await user.type(
       screen.getByPlaceholderText(/enter request url/i),
-      "https://api.example.com/search?q=volt",
+      "https://api.example.com/search?q=fogo",
     );
     await user.click(screen.getByRole("button", { name: /^send$/i }));
 
@@ -146,7 +146,7 @@ describe("sending a request", () => {
 
     const enabled = lastSpec().params.filter((p) => p.key !== "");
     expect(enabled).toHaveLength(1);
-    expect(enabled[0]).toMatchObject({ key: "q", value: "volt", enabled: true });
+    expect(enabled[0]).toMatchObject({ key: "q", value: "fogo", enabled: true });
   });
 
   it("sends headers the user added and withholds disabled ones", async () => {

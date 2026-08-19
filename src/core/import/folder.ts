@@ -29,12 +29,17 @@ const isText = (value: unknown): value is string => typeof value === "string";
 export function folderFileKind(json: unknown): FolderFileKind | null {
   if (!isObject(json)) return null;
 
-  // volt.json — the manifest. Folders written by the first build carry the
+  // fogo.json — the manifest. Folders written by the first build carry the
   // single-file marker, so the shape decides: a manifest names the collection
   // directly, an export nests it under `collection`.
+  // Both spellings, because a folder written before the rename is still a
+  // folder — dropping one into the import dialog must get the same answer.
   const format = isText(json.format) ? json.format : "";
-  if (format === "volt.collection.folder") return "manifest";
-  if (format === "volt.collection" && json.collection === undefined && isText(json.name)) {
+  if (format === "fogo.collection.folder" || format === "volt.collection.folder") {
+    return "manifest";
+  }
+  const shared = format === "fogo.collection" || format === "volt.collection";
+  if (shared && json.collection === undefined && isText(json.name)) {
     return "manifest";
   }
 
@@ -74,22 +79,22 @@ export function folderFileMessage(kind: FolderFileKind): { message: string; hint
   switch (kind) {
     case "manifest":
       return {
-        message: "This is the manifest of a Volt collection folder, not an exported collection.",
+        message: "This is the manifest of a Fogo collection folder, not an exported collection.",
         hint: `It names the collection but holds none of its requests — those are the other files beside it. ${useTheFolder}`,
       };
     case "request":
       return {
-        message: "This is one request from a Volt collection folder.",
+        message: "This is one request from a Fogo collection folder.",
         hint: `A single request file does not say which collection it belongs to. ${useTheFolder}`,
       };
     case "folder":
       return {
-        message: "This is a folder marker from a Volt collection folder.",
+        message: "This is a folder marker from a Fogo collection folder.",
         hint: useTheFolder,
       };
     case "environment":
       return {
-        message: "This is an environment from a Volt collection folder.",
+        message: "This is an environment from a Fogo collection folder.",
         hint: `Environments come in with the collection they sit beside. ${useTheFolder}`,
       };
   }

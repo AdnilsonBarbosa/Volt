@@ -1,4 +1,4 @@
-//! Two copies of Volt open at once.
+//! Two copies of Fogo open at once.
 //!
 //! Nothing stops a user launching the app twice, so the question is not whether
 //! it happens but what happens when it does. The database is opened in WAL
@@ -7,15 +7,15 @@
 
 use std::sync::Arc;
 use std::thread;
-use volt_lib::secrets::SecretStore;
-use volt_lib::storage::models::*;
-use volt_lib::storage::{collections, requests, workspaces, Db};
+use fogo_lib::secrets::SecretStore;
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{collections, requests, workspaces, Db};
 
 fn temp_db_path(name: &str) -> std::path::PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static N: AtomicU32 = AtomicU32::new(0);
     std::env::temp_dir().join(format!(
-        "volt-conc-{}-{}-{name}.db",
+        "fogo-conc-{}-{}-{name}.db",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ))
@@ -176,7 +176,7 @@ fn migrations_do_not_run_twice_when_two_instances_start_together() {
     assert_eq!(integrity, "ok");
     assert_eq!(
         applied as i32,
-        volt_lib::storage::migrations::latest_version(),
+        fogo_lib::storage::migrations::latest_version(),
         "each migration must be recorded exactly once"
     );
 }

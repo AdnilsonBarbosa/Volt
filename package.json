@@ -1,9 +1,9 @@
 {
-  "name": "volt",
+  "name": "fogo",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Volt - API Client. Fast, light and professional.",
+  "description": "Fogo - API Client. Fast, light and professional.",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

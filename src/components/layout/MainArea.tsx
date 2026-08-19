@@ -115,7 +115,7 @@ export function MainArea() {
         <RequestTabs />
         <div className="main-empty">
           <EmptyState
-            title="Welcome to Volt"
+            title="Welcome to Fogo"
             description="A fast and light API client for developers. Open a new request to get started."
             action={
               <Button variant="primary" onClick={() => newTab()}>

@@ -6,10 +6,10 @@
 //! outlives any single request, so its secret has to be cleaned up when the
 //! collection goes and carried along when it is copied.
 
-use volt_lib::auth::{AuthConfig, AuthType};
-use volt_lib::secrets::{SecretRef, SecretStore};
-use volt_lib::storage::models::Collection;
-use volt_lib::storage::{collections, workspaces, Db};
+use fogo_lib::auth::{AuthConfig, AuthType};
+use fogo_lib::secrets::{SecretRef, SecretStore};
+use fogo_lib::storage::models::Collection;
+use fogo_lib::storage::{collections, workspaces, Db};
 
 fn setup() -> (Db, SecretStore, Collection) {
     let db = Db::open_in_memory().expect("database");

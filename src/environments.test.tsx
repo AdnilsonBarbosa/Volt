@@ -78,7 +78,7 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
         ],
         activeWorkspaceId: "ws-1",
         state: {},
-        databasePath: "C:/volt.db",
+        databasePath: "C:/fogo.db",
         schemaVersion: 2,
         storageWarning: null,
         environments,
@@ -257,7 +257,7 @@ async function openEditorFor(user: ReturnType<typeof userEvent.setup>, name: str
 /**
  * Picks an environment from the top bar.
  *
- * The picker is Volt's own dropdown, not a native select — the platform's
+ * The picker is Fogo's own dropdown, not a native select — the platform's
  * popup could not be styled — so choosing means opening it and clicking the
  * option, the same two steps a user takes.
  */
@@ -426,7 +426,7 @@ describe("variable layers", () => {
 
   it("opens the globals in the editor without selecting anything", async () => {
     environments = [environment("env-1", "Local")];
-    globals = environment("layer-globals", "Globals", [variable("userAgent", "Volt")]);
+    globals = environment("layer-globals", "Globals", [variable("userAgent", "Fogo")]);
 
     const user = await boot();
     await openEnvironments(user);
@@ -441,7 +441,7 @@ describe("variable layers", () => {
 
   it("keeps the globals out of the picker, so they cannot be chosen by mistake", async () => {
     environments = [environment("env-1", "Local"), environment("env-2", "Staging")];
-    globals = environment("layer-globals", "Globals", [variable("userAgent", "Volt")]);
+    globals = environment("layer-globals", "Globals", [variable("userAgent", "Fogo")]);
 
     const user = await boot();
     await openEnvironments(user);
@@ -454,20 +454,20 @@ describe("variable layers", () => {
 
   it("saves a global through the same command an environment uses", async () => {
     environments = [environment("env-1", "Local")];
-    globals = environment("layer-globals", "Globals", [variable("userAgent", "Volt")]);
+    globals = environment("layer-globals", "Globals", [variable("userAgent", "Fogo")]);
 
     const user = await boot();
     await openEnvironments(user);
     await user.click(await screen.findByRole("button", { name: /globals/i }));
 
-    const value = await screen.findByDisplayValue("Volt");
+    const value = await screen.findByDisplayValue("Fogo");
     await user.clear(value);
-    await user.type(value, "Volt/0.1");
+    await user.type(value, "Fogo/0.1");
     await user.click(screen.getByRole("button", { name: /^save$/i }));
 
     await waitFor(() => expect(savedVariables).not.toBeNull());
     expect(lastCall("set_environment_variables")!.args.id).toBe("layer-globals");
-    expect(savedVariables!.find((v) => v.name === "userAgent")!.value).toBe("Volt/0.1");
+    expect(savedVariables!.find((v) => v.name === "userAgent")!.value).toBe("Fogo/0.1");
     // And it is still not an environment.
     expect(useLibraryStore.getState().environments.map((e) => e.name)).toEqual(["Local"]);
   });
@@ -608,11 +608,11 @@ describe("authorization", () => {
     await openAuthTab(user);
 
     await user.selectOptions(screen.getByLabelText(/^type$/i), "basic");
-    await user.type(screen.getByPlaceholderText("user"), "volt");
+    await user.type(screen.getByPlaceholderText("user"), "fogo");
     await user.type(screen.getByPlaceholderText(/password or/i), "s3cret");
 
     const auth = useAppStore.getState().tabs[0].request.auth;
-    expect(auth).toMatchObject({ type: "basic", username: "volt", password: "s3cret" });
+    expect(auth).toMatchObject({ type: "basic", username: "fogo", password: "s3cret" });
   });
 
   it("masks a typed password until revealed", async () => {

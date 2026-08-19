@@ -365,7 +365,7 @@ fn file_error(path: &str, error: &std::io::Error) -> ErrorInfo {
                 "That file is larger than {} MB: {path}",
                 MAX_UPLOAD_BYTES / 1024 / 1024
             ),
-            hint: Some("Volt reads the file into memory to send it.".into()),
+            hint: Some("Fogo reads the file into memory to send it.".into()),
         },
         std::io::ErrorKind::InvalidInput => ErrorInfo {
             kind: "file_unreadable".into(),
@@ -422,7 +422,7 @@ fn build_client(
         .brotli(true)
         .cookie_provider(cookies)
         .http2_adaptive_window(true)
-        .user_agent(concat!("Volt/", env!("CARGO_PKG_VERSION")));
+        .user_agent(concat!("Fogo/", env!("CARGO_PKG_VERSION")));
 
     if !follow_redirects {
         builder = builder.redirect(Policy::none());
@@ -470,7 +470,7 @@ impl Engine {
                 *clients = next;
                 Ok(())
             }
-            Err(_) => Err("The HTTP client is in an unusable state; restart Volt.".into()),
+            Err(_) => Err("The HTTP client is in an unusable state; restart Fogo.".into()),
         }
     }
 

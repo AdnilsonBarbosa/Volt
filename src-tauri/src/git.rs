@@ -8,7 +8,7 @@
 //! keeps a large native dependency out of the build.
 //!
 //! The collection folder is *your* files in *your* repository, committed by the
-//! same git you use everywhere else. Volt only drives it.
+//! same git you use everywhere else. Fogo only drives it.
 //!
 //! Three rules hold throughout:
 //!
@@ -258,7 +258,7 @@ async fn run(root: &Path, args: &[&str], timeout: Duration) -> Result<Output, Gi
         std::io::ErrorKind::NotFound => GitError::new(
             "git_missing",
             "Git is not installed, or is not on the PATH.",
-            Some("Install Git and restart Volt. Volt drives the git you already use so your existing credentials keep working."),
+            Some("Install Git and restart Fogo. Fogo drives the git you already use so your existing credentials keep working."),
         ),
         _ => GitError::new("git_failed", format!("Git could not be started: {e}"), None),
     })?;
@@ -300,14 +300,14 @@ fn failure(output: &Output, fallback: &str) -> GitError {
         return GitError::new(
             "auth",
             "Git could not authenticate with the remote.",
-            Some("Sign in with git on the command line once — Volt uses the same credentials."),
+            Some("Sign in with git on the command line once — Fogo uses the same credentials."),
         );
     }
     if text.contains("no upstream") || text.contains("no tracking information") {
         return GitError::new(
             "no_upstream",
             "This branch is not tracking a remote branch.",
-            Some("Run `git push -u origin <branch>` once; after that Volt can push on its own."),
+            Some("Run `git push -u origin <branch>` once; after that Fogo can push on its own."),
         );
     }
     if text.contains("conflict") || text.contains("would be overwritten") {
@@ -374,7 +374,7 @@ pub async fn status(root: &Path) -> Result<Status, GitError> {
 
 pub async fn init(root: &Path) -> Result<(), GitError> {
     // `-b main` rather than whatever the machine's default is, so a folder
-    // Volt created is not on `master` on one machine and `main` on another.
+    // Fogo created is not on `master` on one machine and `main` on another.
     let output = run(root, &["init", "-b", "main"], LOCAL_TIMEOUT).await?;
     if !output.success {
         return Err(failure(&output, "Git could not create a repository here."));
@@ -392,7 +392,7 @@ pub struct CommitOutcome {
 
 /// Stages everything under `root` and commits it.
 ///
-/// Everything, not a chosen subset: the folder is Volt's own output, and a
+/// Everything, not a chosen subset: the folder is Fogo's own output, and a
 /// commit of half of it would be a collection that does not describe itself.
 pub async fn commit(root: &Path, message: &str) -> Result<CommitOutcome, GitError> {
     let message = message.trim();
@@ -409,7 +409,7 @@ pub async fn commit(root: &Path, message: &str) -> Result<CommitOutcome, GitErro
         return Err(GitError::new(
             "nothing_to_commit",
             "There is nothing to commit — the folder matches the last commit.",
-            Some("Save the collection to the folder first if you have changed it in Volt."),
+            Some("Save the collection to the folder first if you have changed it in Fogo."),
         ));
     }
 
@@ -563,7 +563,7 @@ pub async fn pull(root: &Path) -> Result<String, GitError> {
             return Err(GitError::new(
                 "diverged",
                 "The folder and the remote have both changed.",
-                Some("Volt only fast-forwards. Merge or rebase with git, then come back."),
+                Some("Fogo only fast-forwards. Merge or rebase with git, then come back."),
             ));
         }
         return Err(failure(&output, "Git could not pull."));
@@ -638,7 +638,7 @@ mod tests {
 # branch.upstream origin/main
 # branch.ab +2 -1
 1 .M N... 100644 100644 100644 21c79e06 21c79e06 01-ping.json
-1 M. N... 100644 100644 100644 a424bf00 a424bf00 volt.json
+1 M. N... 100644 100644 100644 a424bf00 a424bf00 fogo.json
 ? 03-new-request.json
 ";
 
@@ -662,7 +662,7 @@ mod tests {
         assert_eq!(files[0].state, "modified");
         assert!(!files[0].staged, "`.M` is a working-tree change");
 
-        assert_eq!(files[1].path, "volt.json");
+        assert_eq!(files[1].path, "fogo.json");
         assert!(files[1].staged, "`M.` is already in the index");
 
         assert_eq!(files[2].path, "03-new-request.json");
@@ -720,11 +720,11 @@ mod tests {
     #[test]
     fn a_conflicted_file_is_reported_as_one() {
         let stdout =
-            "u UU N... 100644 100644 100644 100644 abc abc abc volt.json\n";
+            "u UU N... 100644 100644 100644 100644 abc abc abc fogo.json\n";
         let files = parse_status(stdout).files;
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].state, "conflicted");
-        assert_eq!(files[0].path, "volt.json");
+        assert_eq!(files[0].path, "fogo.json");
     }
 
     #[test]

@@ -12,8 +12,19 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-/// Namespace under which every Volt secret is filed in the OS vault.
-const SERVICE: &str = "com.volt.api-client";
+/// Namespace under which every Fogo secret is filed in the OS vault.
+const SERVICE: &str = "com.fogo.api-client";
+
+/// What the vault was called when the application was named Volt.
+///
+/// A rename cannot be allowed to strand a credential. Unlike the database,
+/// which is a file that can be moved, these entries live inside the OS vault
+/// under a service name — change the name and they are simply unreachable.
+///
+/// So the move happens one secret at a time, on read: see [`KeyringBackend::get`].
+/// Nothing is enumerated and nothing is done in bulk, because a bulk migration
+/// that fails halfway is exactly the outcome worth avoiding here.
+const LEGACY_SERVICE: &str = "com.volt.api-client";
 
 #[derive(Debug)]
 pub enum SecretError {
@@ -90,13 +101,33 @@ impl KeyringBackend {
     fn entry(key: &str) -> Result<keyring::Entry, SecretError> {
         keyring::Entry::new(SERVICE, key).map_err(|e| SecretError::Backend(e.to_string()))
     }
+
+    /// A secret still filed under the old name, moved across as it is read.
+    ///
+    /// Copy first, then remove: an interrupted move leaves the credential in
+    /// the old place, where the next read finds it again. Losing it is the one
+    /// outcome that has no recovery, so every step here prefers a duplicate to
+    /// a gap. A failure to tidy up the old entry is not an error — the value
+    /// has already arrived where it belongs.
+    fn adopt_legacy(key: &str) -> Option<String> {
+        let legacy = keyring::Entry::new(LEGACY_SERVICE, key).ok()?;
+        let value = legacy.get_password().ok()?;
+
+        if let Ok(entry) = keyring::Entry::new(SERVICE, key) {
+            if entry.set_password(&value).is_ok() {
+                let _ = legacy.delete_credential();
+            }
+        }
+        Some(value)
+    }
 }
 
 impl SecretBackend for KeyringBackend {
     fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
         match Self::entry(key)?.get_password() {
             Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            // Nothing under the current name: it may predate the rename.
+            Err(keyring::Error::NoEntry) => Ok(Self::adopt_legacy(key)),
             Err(e) => Err(SecretError::Backend(e.to_string())),
         }
     }
@@ -108,6 +139,13 @@ impl SecretBackend for KeyringBackend {
     }
 
     fn delete(&self, key: &str) -> Result<(), SecretError> {
+        // The old entry goes too. Without this, deleting a secret that had not
+        // yet been read would leave the pre-rename copy behind for the next
+        // read to adopt — a deleted credential coming back to life.
+        if let Ok(legacy) = keyring::Entry::new(LEGACY_SERVICE, key) {
+            let _ = legacy.delete_credential();
+        }
+
         match Self::entry(key)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(SecretError::Backend(e.to_string())),
@@ -180,7 +218,7 @@ const CHUNK_UNITS: usize = 1000;
 
 /// Stands in for a value kept in pieces, followed by how many. The leading
 /// control character cannot begin a credential anybody typed.
-const CHUNK_MARKER: &str = "\u{1}volt-chunks:";
+const CHUNK_MARKER: &str = "\u{1}fogo-chunks:";
 
 fn chunk_key(key: &str, index: usize) -> String {
     format!("{key}#{index}")

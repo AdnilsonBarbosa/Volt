@@ -4,7 +4,7 @@
  * Shared by the two ways a request is sent — the editor and the collection
  * runner — because a rule that says "save to Staging" has to mean the same
  * thing in both. Keeping a copy in each was how the runner ended up capturing
- * into memory only, so the value vanished when Volt closed.
+ * into memory only, so the value vanished when Fogo closed.
  */
 import { captureToEnvironment } from "../storage";
 import { notify } from "../notify";

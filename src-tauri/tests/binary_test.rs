@@ -9,9 +9,9 @@
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::http::body::{classify, fallback_filename, filename_from_disposition};
-use volt_lib::http::engine::Engine;
-use volt_lib::http::types::{BodyKind, BodySpec, BodyType, RequestSpec};
+use fogo_lib::http::body::{classify, fallback_filename, filename_from_disposition};
+use fogo_lib::http::engine::Engine;
+use fogo_lib::http::types::{BodyKind, BodySpec, BodyType, RequestSpec};
 
 // ---------------------------------------------------------------------------
 // A server that answers with exact bytes

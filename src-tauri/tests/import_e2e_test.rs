@@ -14,14 +14,14 @@
 use std::sync::OnceLock;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::auth::{AuthConfig, AuthType};
-use volt_lib::http::engine::Engine;
-use volt_lib::http::types::{BodySpec, BodyType, KeyValue, RequestSpec};
-use volt_lib::prepare::prepare;
-use volt_lib::secrets::SecretStore;
-use volt_lib::storage::models::*;
-use volt_lib::storage::{collections, environments, requests, workspaces, Db};
-use volt_lib::variables::VariableSet;
+use fogo_lib::auth::{AuthConfig, AuthType};
+use fogo_lib::http::engine::Engine;
+use fogo_lib::http::types::{BodySpec, BodyType, KeyValue, RequestSpec};
+use fogo_lib::prepare::prepare;
+use fogo_lib::secrets::SecretStore;
+use fogo_lib::storage::models::*;
+use fogo_lib::storage::{collections, environments, requests, workspaces, Db};
+use fogo_lib::variables::VariableSet;
 
 fn store() -> &'static SecretStore {
     static STORE: OnceLock<SecretStore> = OnceLock::new();
@@ -350,7 +350,7 @@ async fn an_imported_request_with_an_api_key_executes() {
                         auth_type: AuthType::ApiKey,
                         api_key_name: "api_key".into(),
                         api_key_value: "k-123".into(),
-                        api_key_location: volt_lib::auth::ApiKeyLocation::Query,
+                        api_key_location: fogo_lib::auth::ApiKeyLocation::Query,
                         ..Default::default()
                     },
                     tests: Default::default(),

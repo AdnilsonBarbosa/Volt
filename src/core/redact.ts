@@ -1,5 +1,5 @@
 /**
- * What may appear in something Volt hands out.
+ * What may appear in something Fogo hands out.
  *
  * The counterpart of `security.rs`, for artefacts produced in the frontend:
  * generated code, exported scripts and documentation. All of those get pasted
@@ -9,7 +9,7 @@
  * The rule is deliberately in one file so the answer cannot differ between a
  * cURL script and an HTML document.
  *
- * This is about *generated* artefacts. Volt's own backup format is data, not a
+ * This is about *generated* artefacts. Fogo's own backup format is data, not a
  * handout: it keeps what the user typed, and it is secret *variables* — the
  * supported way to hold a credential — whose values it refuses to write.
  */

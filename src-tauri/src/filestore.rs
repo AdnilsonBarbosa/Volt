@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! my-api/
-//!   volt.json                  the collection: name, description, auth
+//!   fogo.json                  the collection: name, description, auth
 //!   environments/
 //!     dev.json
 //!   01-ping.json               a request at the top level
@@ -42,21 +42,35 @@ use std::path::{Path, PathBuf};
 /// Bumped only when the layout changes in a way an older reader cannot handle.
 pub const FORMAT_VERSION: u32 = 1;
 
-/// What `volt.json` calls itself.
+/// What `fogo.json` calls itself.
 ///
-/// Distinct from the single-file export's `volt.collection`, and deliberately
+/// Distinct from the single-file export's `fogo.collection`, and deliberately
 /// so: the two have nothing in common but a name. Sharing one marker made the
 /// import dialog claim a folder manifest with full confidence and produce an
 /// empty collection without a word of warning.
-const MARKER: &str = "volt.collection.folder";
+const MARKER: &str = "fogo.collection.folder";
 
 /// The marker the first build wrote, before the two formats were told apart.
 ///
 /// Still read, because folders written by that build exist on people's disks
 /// and refusing them would be a regression of our own making. Never written.
-const LEGACY_MARKER: &str = "volt.collection";
+const LEGACY_MARKER: &str = "fogo.collection";
 
-const COLLECTION_FILE: &str = "volt.json";
+/// The same two markers from before the application was renamed.
+///
+/// A collection folder is a thing that lives in someone's repository. Renaming
+/// the application must not make yesterday's checkout unreadable, so both of
+/// these are still recognised. Neither is ever written.
+const RENAMED_MARKERS: [&str; 2] = ["volt.collection.folder", "volt.collection"];
+
+const COLLECTION_FILE: &str = "fogo.json";
+
+/// What the manifest was called before the rename.
+///
+/// Read, never written: a folder already in git keeps opening, and the next
+/// write puts `fogo.json` beside it — see [`remove_managed`], which knows to
+/// clear the old one so a folder does not end up claiming to be both.
+const LEGACY_COLLECTION_FILE: &str = "volt.json";
 const FOLDER_FILE: &str = "folder.json";
 const ENVIRONMENTS_DIR: &str = "environments";
 
@@ -256,7 +270,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), StorageError> 
 
 /// Writes a collection into `root`.
 ///
-/// The folder must be empty or hold a collection Volt wrote before. Anything
+/// The folder must be empty or hold a collection Fogo wrote before. Anything
 /// else is refused rather than merged into: a folder chosen by mistake is a
 /// folder full of somebody's work.
 pub fn write_collection(
@@ -415,9 +429,11 @@ enum Entry<'a> {
     Folder(&'a Folder),
 }
 
-/// Refuses a folder that holds something other than a Volt collection.
+/// Refuses a folder that holds something other than a Fogo collection.
 fn ensure_writable(root: &Path) -> Result<(), StorageError> {
-    if root.join(COLLECTION_FILE).is_file() {
+    // Either name means this folder is ours already, so a checkout made before
+    // the rename is not mistaken for somebody else's directory.
+    if root.join(COLLECTION_FILE).is_file() || root.join(LEGACY_COLLECTION_FILE).is_file() {
         return Ok(());
     }
 
@@ -430,7 +446,7 @@ fn ensure_writable(root: &Path) -> Result<(), StorageError> {
 
     if occupied {
         return Err(StorageError::InvalidRelation(format!(
-            "{} already holds something that is not a Volt collection. Choose an empty folder.",
+            "{} already holds something that is not a Fogo collection. Choose an empty folder.",
             root.display()
         )));
     }
@@ -459,7 +475,11 @@ fn remove_managed(root: &Path) -> Result<(), StorageError> {
             continue;
         }
 
+        // The old manifest counts as ours, so rewriting a folder from before
+        // the rename clears it instead of leaving two manifests side by side,
+        // each claiming to describe the collection.
         let managed = name == COLLECTION_FILE
+            || name == LEGACY_COLLECTION_FILE
             || (name.ends_with(".json") && order_of(&name).0 != u32::MAX);
         if managed {
             std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
@@ -496,13 +516,18 @@ pub fn read_collection(
     root: &Path,
     workspace_id: &str,
 ) -> Result<FolderReport, StorageError> {
-    let manifest_path = root.join(COLLECTION_FILE);
-    if !manifest_path.is_file() {
-        return Err(StorageError::InvalidRelation(format!(
-            "{} is not a Volt collection — it has no {COLLECTION_FILE}.",
-            root.display()
-        )));
-    }
+    // The current name first, then the one used before the rename, so a
+    // repository cloned last month still opens.
+    let manifest_path = [COLLECTION_FILE, LEGACY_COLLECTION_FILE]
+        .iter()
+        .map(|name| root.join(name))
+        .find(|path| path.is_file())
+        .ok_or_else(|| {
+            StorageError::InvalidRelation(format!(
+                "{} is not a Fogo collection — it has no {COLLECTION_FILE}.",
+                root.display()
+            ))
+        })?;
 
     // Read loosely first, because telling a folder manifest from a single-file
     // export needs the shape and not just the marker: the first build gave
@@ -510,15 +535,21 @@ pub fn read_collection(
     // otherwise be read as a folder with no requests in it.
     let raw: serde_json::Value = read_json(&manifest_path)?;
     let format = raw.get("format").and_then(|v| v.as_str()).unwrap_or_default();
-    let looks_like_a_folder = format == MARKER
-        || (format == LEGACY_MARKER
+
+    // A manifest that names itself the way an older build did is still a
+    // folder manifest; only the word changed.
+    let names_a_folder = format == MARKER || format == RENAMED_MARKERS[0];
+    let names_the_shared_marker = format == LEGACY_MARKER || format == RENAMED_MARKERS[1];
+
+    let looks_like_a_folder = names_a_folder
+        || (names_the_shared_marker
             && raw.get("collection").is_none()
             && raw.get("name").and_then(|v| v.as_str()).is_some_and(|n| !n.is_empty()));
 
     if !looks_like_a_folder {
         return Err(StorageError::InvalidRelation(format!(
             "{} was written by something else. A collection folder's {COLLECTION_FILE} names the collection directly; \
-             an exported .volt.json nests it under \"collection\" and is opened with Import instead.",
+             an exported .fogo.json nests it under \"collection\" and is opened with Import instead.",
             manifest_path.display()
         )));
     }
@@ -526,7 +557,7 @@ pub fn read_collection(
     let manifest: FileCollection = read_json(&manifest_path)?;
     if manifest.version > FORMAT_VERSION {
         return Err(StorageError::InvalidRelation(format!(
-            "That collection was written by a newer version of Volt (format {}). Update Volt to open it.",
+            "That collection was written by a newer version of Fogo (format {}). Update Fogo to open it.",
             manifest.version
         )));
     }
@@ -604,7 +635,14 @@ fn read_level(
             }
             let (order, stem) = order_of(&name);
             here.push((order, stem, path, true));
-        } else if name.ends_with(".json") && name != COLLECTION_FILE && name != FOLDER_FILE {
+        // The manifest under either name is not a request. Without the second
+        // check, reading a folder from before the rename tried to parse its
+        // own manifest as a request and reported a warning for it.
+        } else if name.ends_with(".json")
+            && name != COLLECTION_FILE
+            && name != LEGACY_COLLECTION_FILE
+            && name != FOLDER_FILE
+        {
             let (order, stem) = order_of(&name);
             here.push((order, stem, path, false));
         }

@@ -52,7 +52,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"volt\",\n  \"city\": \"Praia\"\n}",
+              "raw": "{\n  \"name\": \"fogo\",\n  \"city\": \"Praia\"\n}",
               "options": { "raw": { "language": "json" } }
             }
           }
@@ -65,7 +65,7 @@
             "body": {
               "mode": "urlencoded",
               "urlencoded": [
-                { "key": "name", "value": "volt" },
+                { "key": "name", "value": "fogo" },
                 { "key": "optional", "value": "x", "disabled": true }
               ]
             }

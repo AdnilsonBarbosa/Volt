@@ -12,7 +12,7 @@ import { curlImporter } from "./curl";
 import { folderFileKind, folderFileMessage } from "./folder";
 import { openApiImporter } from "./openapi";
 import { postmanCollectionImporter, postmanEnvironmentImporter } from "./postman";
-import { voltImporter } from "./volt";
+import { fogoImporter } from "./fogo";
 import {
   FORMAT_LABELS,
   ImportError,
@@ -26,7 +26,7 @@ import {
 const IMPORTERS: Importer[] = [
   curlImporter,
   codeImporter,
-  voltImporter,
+  fogoImporter,
   postmanCollectionImporter,
   postmanEnvironmentImporter,
   openApiImporter,
@@ -161,7 +161,7 @@ export function parseImport(
 
     throw new ImportError(
       "The content was not recognised.",
-      "Volt imports its own collections, cURL commands, code snippets, Postman collections and environments, and OpenAPI or Swagger documents.",
+      "Fogo imports its own collections, cURL commands, code snippets, Postman collections and environments, and OpenAPI or Swagger documents.",
     );
   }
 

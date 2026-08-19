@@ -51,7 +51,7 @@ function body(spec: BodySpec) {
         options: { raw: { language: "json" } },
       };
     case "graphql":
-      // Postman's own shape, so a collection exported from Volt opens in
+      // Postman's own shape, so a collection exported from Fogo opens in
       // Postman with the query and the variables in their two panes rather
       // than as one blob of raw JSON.
       return {
@@ -99,7 +99,7 @@ function auth(config: AuthConfig) {
     case "bearer":
       return { type: "bearer", bearer: [{ key: "token", value: config.token, type: "string" }] };
     case "oauth2":
-      // Postman's own oauth2 block. The access token is absent because Volt
+      // Postman's own oauth2 block. The access token is absent because Fogo
       // never holds one outside Rust — the reader signs in on their side.
       return {
         type: "oauth2",
@@ -118,7 +118,7 @@ function auth(config: AuthConfig) {
       };
 
     case "digest":
-      // Postman's own digest shape. Only the fields Volt owns are written: the
+      // Postman's own digest shape. Only the fields Fogo owns are written: the
       // realm, nonce and algorithm come from the server, not from us.
       return {
         type: "digest",

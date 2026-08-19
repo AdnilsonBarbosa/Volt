@@ -24,7 +24,7 @@ const AUTH_TYPES: { id: AuthType; label: string }[] = [
 ];
 
 /**
- * The grants Volt can complete on its own.
+ * The grants Fogo can complete on its own.
  *
  * The authorization code grant is deliberately absent: it needs a browser
  * round trip that is not built yet, and offering a grant that cannot finish
@@ -177,7 +177,7 @@ export function AuthTab({ auth, onChange, allowInherit = false, parent = null }:
           </label>
           {auth.type === "digest" && (
             <p className="auth-hint">
-              The password is never sent. Volt asks the server for a challenge, answers it with a
+              The password is never sent. Fogo asks the server for a challenge, answers it with a
               hash, and sends the request again — so a Digest request always costs two round trips.
               MD5, SHA-256 and SHA-512-256 are supported, with <code>qop=auth</code>.
             </p>
@@ -248,7 +248,7 @@ export function AuthTab({ auth, onChange, allowInherit = false, parent = null }:
         <div className="auth-footer">
           <ResolvedFrom auth={auth} />
           <p className="auth-note">
-            Credentials typed here are kept in the system credential store, not in the Volt
+            Credentials typed here are kept in the system credential store, not in the Fogo
             database.
             {!hasEnvironment && " Use {{variables}} to share one value across requests."}
           </p>
@@ -393,7 +393,7 @@ function OAuth2Fields({
       </label>
 
       <p className="auth-hint">
-        The token is fetched by Volt, kept in memory for this session and refreshed when it expires.
+        The token is fetched by Fogo, kept in memory for this session and refreshed when it expires.
         It is never written to the database and never sent to this window. A server that rejects it
         with 401 causes the next send to fetch a fresh one.
       </p>

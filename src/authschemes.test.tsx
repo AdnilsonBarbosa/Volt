@@ -13,7 +13,7 @@ import { AuthTab } from "./components/request/AuthTab";
 import { normalize } from "./core/codegen/normalize";
 import { generateCode } from "./core/codegen";
 import { postmanFormat } from "./core/export/postman";
-import { voltFormat } from "./core/export/volt";
+import { fogoFormat } from "./core/export/fogo";
 import { parseImport } from "./core/import/detect";
 import { describeAuth } from "./core/docs/describe";
 import { placeholderAuth, hasLiteralCredentials, WITHHELD, safeValue } from "./core/redact";
@@ -26,7 +26,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const digestAuth: AuthConfig = {
   ...emptyAuth(),
   type: "digest",
-  username: "volt",
+  username: "fogo",
   password: "s3cret",
 };
 
@@ -37,7 +37,7 @@ const oauthAuth: AuthConfig = {
     ...emptyOAuth2(),
     grant: "client_credentials",
     tokenUrl: "https://auth.example.com/oauth/token",
-    clientId: "volt",
+    clientId: "fogo",
     clientSecret: "s3cret",
     scope: "read:users",
   },
@@ -93,7 +93,7 @@ describe("the Authorization tab", () => {
 
   it("asks for a username and a password for Digest", () => {
     renderTab(digestAuth);
-    expect(screen.getByLabelText<HTMLInputElement>("Username").value).toBe("volt");
+    expect(screen.getByLabelText<HTMLInputElement>("Username").value).toBe("fogo");
     expect(screen.getByLabelText("password or {{password}}")).toBeTruthy();
   });
 
@@ -108,7 +108,7 @@ describe("the Authorization tab", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Token URL").value).toBe(
       "https://auth.example.com/oauth/token",
     );
-    expect(screen.getByLabelText<HTMLInputElement>("Client ID").value).toBe("volt");
+    expect(screen.getByLabelText<HTMLInputElement>("Client ID").value).toBe("fogo");
     expect(screen.getByLabelText<HTMLInputElement>("Scope").value).toBe("read:users");
   });
 
@@ -156,7 +156,7 @@ describe("the Authorization tab", () => {
 
     const next = onChange.mock.calls.at(-1)![0] as AuthConfig;
     expect(next.type).toBe("bearer");
-    expect(next.oauth2.clientId).toBe("volt");
+    expect(next.oauth2.clientId).toBe("fogo");
   });
 });
 
@@ -214,7 +214,7 @@ describe("redaction", () => {
   it("replaces the client secret with a placeholder", () => {
     const safe = placeholderAuth(oauthAuth);
     expect(safe.oauth2.clientSecret).not.toBe("s3cret");
-    expect(safe.oauth2.clientId).toBe("volt");
+    expect(safe.oauth2.clientId).toBe("fogo");
   });
 
   it("leaves a variable reference alone", () => {
@@ -227,7 +227,7 @@ describe("redaction", () => {
   });
 
   it("keeps no credential in a rendered export", () => {
-    for (const format of [voltFormat, postmanFormat]) {
+    for (const format of [fogoFormat, postmanFormat]) {
       // The export path is fed a saved request, whose literal credentials are
       // already blank because they live in the vault — but a document that
       // ever printed one would be the worst kind of regression.
@@ -247,7 +247,7 @@ describe("round trips", () => {
     const imported = result.collections[0].requests[0];
 
     expect(imported.auth.type).toBe("digest");
-    expect(imported.auth.username).toBe("volt");
+    expect(imported.auth.username).toBe("fogo");
   });
 
   it("carries OAuth 2.0 through Postman", () => {
@@ -256,12 +256,12 @@ describe("round trips", () => {
 
     expect(imported.auth.type).toBe("oauth2");
     expect(imported.auth.oauth2.tokenUrl).toBe("https://auth.example.com/oauth/token");
-    expect(imported.auth.oauth2.clientId).toBe("volt");
+    expect(imported.auth.oauth2.clientId).toBe("fogo");
     expect(imported.auth.oauth2.scope).toBe("read:users");
   });
 
-  it("carries OAuth 2.0 through Volt's own format", () => {
-    const result = parseImport(voltFormat.render(tree(oauthAuth)));
+  it("carries OAuth 2.0 through Fogo's own format", () => {
+    const result = parseImport(fogoFormat.render(tree(oauthAuth)));
     const imported = result.collections[0].requests[0];
 
     expect(imported.auth.type).toBe("oauth2");

@@ -52,7 +52,7 @@ class Backend {
           ],
           activeWorkspaceId: "ws-1",
           state: {},
-          databasePath: "C:/volt.db",
+          databasePath: "C:/fogo.db",
           schemaVersion: 2,
           storageWarning: null,
           environments: this.environments,
@@ -450,5 +450,55 @@ describe("warnings", () => {
 
     expect(within(dialog).getByText(/1 warning/i)).toBeTruthy();
     expect(within(dialog).getByText(/test script was not imported/i)).toBeTruthy();
+  });
+});
+
+/**
+ * A file drag the window-wide listener will accept.
+ *
+ * jsdom has no DataTransfer, and its DragEvent does not carry one, so the
+ * payload is the shape the listener actually reads: `types` and `files`.
+ */
+function dispatchFileDrag(type: string, files: File[] = []) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", {
+    value: {
+      types: files.length > 0 ? ["Files"] : [],
+      files,
+      dropEffect: "none",
+    },
+  });
+  window.dispatchEvent(event);
+}
+
+describe("drop anywhere", () => {
+  it("shows a drop cue when a file is held over the window", async () => {
+    await boot();
+    dispatchFileDrag("dragenter", [new File(["{}"], "collection.json", { type: "application/json" })]);
+    expect((await screen.findByRole("status")).textContent).toMatch(/drop to import/i);
+  });
+
+  it("opens Smart Import on a drop without using the Import button", async () => {
+    await boot();
+    const file = new File([POSTMAN], "shop.json", { type: "application/json" });
+    dispatchFileDrag("drop", [file]);
+
+    const dialog = await screen.findByRole("dialog", { name: /smart import/i });
+    expect(await within(dialog).findByText("Shop API")).toBeTruthy();
+    // Recognised content skips the paste box and lands on the preview.
+    expect(within(dialog).getByRole("button", { name: /^import$/i })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: /continue/i })).toBeNull();
+  });
+
+  it("still names an unrecognised file instead of importing it", async () => {
+    await boot();
+    const file = new File(["just some prose that is not a request"], "notes.txt", {
+      type: "text/plain",
+    });
+    dispatchFileDrag("drop", [file]);
+
+    const dialog = await screen.findByRole("dialog", { name: /smart import/i });
+    expect(await within(dialog).findByText(/not recognised/i)).toBeTruthy();
+    expect(backend.collections).toHaveLength(0);
   });
 });

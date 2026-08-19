@@ -191,12 +191,12 @@ pub struct LicenseState {
 
 /// Reads the current plan.
 ///
-/// `VOLT_PLAN=pro` lets development and tests exercise the gated paths without
+/// `FOGO_PLAN=pro` lets development and tests exercise the gated paths without
 /// a licensing server existing. It is deliberately an environment variable
 /// rather than a setting: it is not a way to unlock anything, because nothing
 /// is locked.
 pub fn current_plan() -> (Plan, LicenseSource) {
-    match std::env::var("VOLT_PLAN").ok().and_then(|v| Plan::parse(&v)) {
+    match std::env::var("FOGO_PLAN").ok().and_then(|v| Plan::parse(&v)) {
         Some(plan) => (plan, LicenseSource::Developer),
         None => (Plan::default(), LicenseSource::None),
     }

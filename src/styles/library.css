@@ -525,7 +525,7 @@
   margin-bottom: 0;
 }
 
-/* Numbered instructions for the part that happens on GitHub, not in Volt. */
+/* Numbered instructions for the part that happens on GitHub, not in Fogo. */
 .git-howto {
   margin: 0 0 var(--space-5);
   padding-left: var(--space-6);
@@ -568,6 +568,48 @@
    =========================================================================== */
 
 /* The top bar Import button is styled in `shell.css`. */
+
+.import-global-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 1600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8);
+  background: color-mix(in srgb, var(--surface-base) 55%, transparent);
+  pointer-events: none;
+}
+
+.import-global-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 420px;
+  padding: var(--space-8) var(--space-9);
+  text-align: center;
+  color: var(--text-secondary);
+  background: var(--surface-overlay);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.import-global-drop-card strong {
+  font-size: var(--text-md);
+  color: var(--text-primary);
+}
+
+.import-global-drop-card span {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.import-global-drop-card svg {
+  color: var(--accent);
+}
 
 .import-drop {
   display: flex;

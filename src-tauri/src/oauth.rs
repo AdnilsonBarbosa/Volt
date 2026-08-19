@@ -603,7 +603,7 @@ mod tests {
         OAuth2Config {
             grant: Grant::ClientCredentials,
             token_url: "https://auth.example.com/oauth/token".into(),
-            client_id: "volt".into(),
+            client_id: "fogo".into(),
             client_secret: "s3cret".into(),
             ..Default::default()
         }
@@ -627,7 +627,7 @@ mod tests {
 
         assert_eq!(request.url, "https://auth.example.com/oauth/token");
         assert_eq!(field(&request, "grant_type"), Some("client_credentials"));
-        assert_eq!(field(&request, "client_id"), Some("volt"));
+        assert_eq!(field(&request, "client_id"), Some("fogo"));
         assert_eq!(field(&request, "client_secret"), Some("s3cret"));
         assert_eq!(request.basic, None);
     }
@@ -638,7 +638,7 @@ mod tests {
         config.client_auth = ClientAuth::Basic;
         let request = token_request(&config, "", "").unwrap();
 
-        assert_eq!(request.basic, Some(("volt".into(), "s3cret".into())));
+        assert_eq!(request.basic, Some(("fogo".into(), "s3cret".into())));
         assert_eq!(field(&request, "client_secret"), None);
         assert_eq!(field(&request, "client_id"), None);
     }
@@ -650,7 +650,7 @@ mod tests {
         config.client_secret = String::new();
         let request = token_request(&config, "", "").unwrap();
 
-        assert_eq!(field(&request, "client_id"), Some("volt"));
+        assert_eq!(field(&request, "client_id"), Some("fogo"));
         assert_eq!(field(&request, "client_secret"), None);
     }
 
@@ -714,7 +714,7 @@ mod tests {
         let request = refresh_request(&config(), "r-123").unwrap();
         assert_eq!(field(&request, "grant_type"), Some("refresh_token"));
         assert_eq!(field(&request, "refresh_token"), Some("r-123"));
-        assert_eq!(field(&request, "client_id"), Some("volt"));
+        assert_eq!(field(&request, "client_id"), Some("fogo"));
     }
 
     #[test]
@@ -852,7 +852,7 @@ mod tests {
     fn a_cache_key_does_not_contain_the_secret() {
         let key = config().cache_key("");
         assert!(!key.contains("s3cret"));
-        assert!(!key.contains("volt"));
+        assert!(!key.contains("fogo"));
     }
 
     #[test]

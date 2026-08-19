@@ -57,7 +57,7 @@ impl StorageError {
     pub fn hint(&self) -> Option<String> {
         match self {
             StorageError::Busy => {
-                Some("Another window may be using Volt. Try again in a moment.".into())
+                Some("Another window may be using Fogo. Try again in a moment.".into())
             }
             StorageError::Migration(_) => Some(
                 "Your data was left untouched. Check the log file and report the version you are upgrading from."

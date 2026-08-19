@@ -25,7 +25,7 @@ is ever gated.
 
 **The plan lives in Rust.** `license.rs::current_plan` is the single place a
 licence would be verified. It must stay in Rust: a signature checked in the
-webview is a signature an attacker controls. Today it reads `VOLT_PLAN` for
+webview is a signature an attacker controls. Today it reads `FOGO_PLAN` for
 development and otherwise returns Free.
 
 **Storage is already sync-shaped.** Every row has a UUID rather than an
@@ -50,7 +50,7 @@ sending one plus the `HttpResult`.
 
 - An API key, which is a credential — so it belongs in `SecretStore`
   (`src-tauri/src/secrets.rs`), not in settings.
-- A decision about what leaves the machine. Volt currently sends nothing
+- A decision about what leaves the machine. Fogo currently sends nothing
   anywhere; an assistant breaks that, and the Privacy section says so today.
   The consent flow is the real work, not the HTTP call.
 - Streaming responses, which the current `execute_request` shape does not
@@ -126,7 +126,7 @@ format list rather than a second dialog and a second build path.
 **What may appear in a handout** is decided in one place, `core/redact.ts`: a
 `{{variable}}` is a name and is printed; a literal value under a sensitive key
 becomes `YOUR_TOKEN`. Documentation and the cURL script both go through it.
-Volt's own backup format does not — that is data, not a handout — but it still
+Fogo's own backup format does not — that is data, not a handout — but it still
 refuses to write the value of a secret variable.
 
 ---

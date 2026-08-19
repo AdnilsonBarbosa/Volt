@@ -6,8 +6,8 @@
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::http::engine::Engine;
-use volt_lib::http::types::RequestSpec;
+use fogo_lib::http::engine::Engine;
+use fogo_lib::http::types::RequestSpec;
 
 async fn echo_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -64,7 +64,7 @@ fn frontend_payload(addr: &str) -> String {
           "method": "POST",
           "url": "http://{addr}/users",
           "headers": [
-            {{ "id": "h1", "key": "X-Client", "value": "volt", "enabled": true }},
+            {{ "id": "h1", "key": "X-Client", "value": "fogo", "enabled": true }},
             {{ "id": "h2", "key": "X-Off", "value": "no", "enabled": false }}
           ],
           "params": [
@@ -73,7 +73,7 @@ fn frontend_payload(addr: &str) -> String {
           ],
           "body": {{
             "type": "json",
-            "raw": "{{\"name\":\"volt\"}}",
+            "raw": "{{\"name\":\"fogo\"}}",
             "form": []
           }},
           "timeoutMs": 10000,
@@ -104,12 +104,12 @@ async fn frontend_payload_travels_end_to_end() {
     assert!(!request_line.contains("hidden"), "disabled param leaked: {request_line}");
 
     // Enabled header sent, disabled header withheld, JSON content type defaulted.
-    assert_eq!(echo["headers"]["x-client"], "volt");
+    assert_eq!(echo["headers"]["x-client"], "fogo");
     assert!(echo["headers"].get("x-off").is_none(), "disabled header leaked");
     assert_eq!(echo["headers"]["content-type"], "application/json");
 
     // The body survived the round trip byte for byte.
-    assert_eq!(echo["body"], r#"{"name":"volt"}"#);
+    assert_eq!(echo["body"], r#"{"name":"fogo"}"#);
 
     // And the result is serialisable back to the frontend shape.
     let wire = serde_json::to_value(&result).expect("result must serialise");

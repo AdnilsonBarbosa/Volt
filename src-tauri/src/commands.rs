@@ -386,7 +386,7 @@ pub async fn default_collection_folder(
     let base = if root.trim().is_empty() {
         app.path()
             .document_dir()
-            .map(|documents| documents.join("Volt Collections"))
+            .map(|documents| documents.join("Fogo Collections"))
             // A machine with no documents directory is unusual but not a
             // reason to fail: the app's own data directory still works, and
             // the user can move it.
@@ -438,7 +438,7 @@ fn repository_root(app: &tauri::AppHandle, root: &str) -> GitResult<std::path::P
 
     app.path()
         .document_dir()
-        .map(|documents| documents.join("Volt Collections"))
+        .map(|documents| documents.join("Fogo Collections"))
         .or_else(|_| app.path().app_data_dir().map(|data| data.join("collections")))
         .map_err(|_| crate::git::GitError {
             kind: "no_folder".into(),

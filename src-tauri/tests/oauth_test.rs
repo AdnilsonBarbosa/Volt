@@ -7,9 +7,9 @@
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use volt_lib::auth::{AuthConfig, AuthType};
-use volt_lib::oauth::{self, ClientAuth, Grant, OAuth2Config, TokenStore};
-use volt_lib::variables::VariableSet;
+use fogo_lib::auth::{AuthConfig, AuthType};
+use fogo_lib::oauth::{self, ClientAuth, Grant, OAuth2Config, TokenStore};
+use fogo_lib::variables::VariableSet;
 
 /// Everything the fake authorization server saw, so a test can assert on the
 /// request rather than only on the token that came back.
@@ -90,7 +90,7 @@ fn auth(addr: &str, patch: impl FnOnce(&mut OAuth2Config)) -> AuthConfig {
     let mut oauth2 = OAuth2Config {
         grant: Grant::ClientCredentials,
         token_url: format!("http://{addr}/token"),
-        client_id: "volt".into(),
+        client_id: "fogo".into(),
         client_secret: "s3cret".into(),
         ..Default::default()
     };
@@ -124,7 +124,7 @@ async fn a_client_credentials_token_is_fetched_and_used() {
 
     let body = log.lock().unwrap().bodies[0].clone();
     assert!(body.contains("grant_type=client_credentials"), "got {body}");
-    assert!(body.contains("client_id=volt"));
+    assert!(body.contains("client_id=fogo"));
     assert!(body.contains("client_secret=s3cret"));
 }
 
@@ -138,8 +138,8 @@ async fn the_resolved_config_produces_a_bearer_header() {
         .unwrap();
 
     assert_eq!(
-        volt_lib::auth::apply(&resolved),
-        volt_lib::auth::AuthOutcome::Header {
+        fogo_lib::auth::apply(&resolved),
+        fogo_lib::auth::AuthOutcome::Header {
             name: "Authorization".into(),
             value: "Bearer at-1".into(),
         }
@@ -252,8 +252,8 @@ async fn basic_client_authentication_puts_the_secret_in_the_header() {
     .unwrap();
 
     let seen = log.lock().unwrap();
-    // "volt:s3cret" in base64.
-    assert_eq!(seen.authorizations[0].as_deref(), Some("Basic dm9sdDpzM2NyZXQ="));
+    // "fogo:s3cret" in base64.
+    assert_eq!(seen.authorizations[0].as_deref(), Some("Basic Zm9nbzpzM2NyZXQ="));
     assert!(!seen.bodies[0].contains("client_secret"));
 }
 

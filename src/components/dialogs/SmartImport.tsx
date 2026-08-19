@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload, FileJson, AlertTriangle, Check } from "lucide-react";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
@@ -34,7 +34,7 @@ type Stage =
 /** Formats the user can pick when detection is unsure. */
 const SELECTABLE: ImportFormat[] = [
   "curl",
-  "volt",
+  "fogo",
   "postman-collection",
   "postman-environment",
   "openapi",
@@ -42,9 +42,17 @@ const SELECTABLE: ImportFormat[] = [
 
 interface SmartImportProps {
   onClose: () => void;
+  /**
+   * Files dropped on the window rather than into this dialog.
+   *
+   * A recognised format skips the empty paste box and goes straight to the
+   * preview — the user already chose the file by dropping it. An unknown or
+   * uncertain file still lands on the input stage so the format can be picked.
+   */
+  initialFiles?: File[];
 }
 
-export function SmartImport({ onClose }: SmartImportProps) {
+export function SmartImport({ onClose, initialFiles }: SmartImportProps) {
   const workspaceId = useLibraryStore((s) => s.activeWorkspaceId);
   const refreshTree = useLibraryStore((s) => s.refreshTree);
   const refreshEnvironments = useLibraryStore((s) => s.refreshEnvironments);
@@ -65,20 +73,13 @@ export function SmartImport({ onClose }: SmartImportProps) {
   const [batch, setBatch] = useState<BatchOutcome | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const seeded = useRef(false);
 
   // Detection runs as the user types, so the format is named before they commit.
   const detection = text.trim() === "" ? null : safeDetect(text, fileName);
 
-  const readFile = useCallback(async (file: File) => {
-    setError(null);
-    try {
-      const content = await file.text();
-      setText(content);
-      setFileName(file.name);
-    } catch {
-      setError({ message: "That file could not be read." });
-    }
-  }, []);
+  /** Variables the workspace already provides, so they are not called missing. */
+  const knownVariables = environments.flatMap((e) => e.variables.map((v) => v.name));
 
   /**
    * Takes whatever was dropped or picked.
@@ -87,11 +88,15 @@ export function SmartImport({ onClose }: SmartImportProps) {
    * the format confirmed. Several go straight to a combined preview, because
    * exporting a Postman workspace gives one file per collection and reviewing
    * twenty textareas would be worse than useless.
+   *
+   * `advance` is for a drop on the window itself: the file is already chosen,
+   * so a confident detection skips the paste box and opens the preview.
    */
   const readFiles = useCallback(
-    async (files: File[]) => {
+    async (files: File[], options: { advance?: boolean } = {}) => {
       if (files.length === 0) return;
 
+      const known = environments.flatMap((e) => e.variables.map((v) => v.name));
       setError(null);
       setBusy(true);
       try {
@@ -100,7 +105,7 @@ export function SmartImport({ onClose }: SmartImportProps) {
         let expandedAnArchive = false;
 
         for (const file of files) {
-          const bytes = new Uint8Array(await file.arrayBuffer().catch(() => new ArrayBuffer(0)));
+          const bytes = await bytesOf(file);
 
           // A Postman export arrives as a zip. Reading it here saves the user
           // unzipping it just so the importer can see inside.
@@ -125,10 +130,35 @@ export function SmartImport({ onClose }: SmartImportProps) {
         }
 
         // One plain file still behaves as it always has: shown in the box so the
-        // format can be checked and corrected before importing.
+        // format can be checked and corrected before importing — unless the
+        // drop came from outside the dialog and the format is already clear.
         if (files.length === 1 && !expandedAnArchive && contents.length === 1) {
-          setText(contents[0].text);
-          setFileName(contents[0].name);
+          const single = contents[0];
+          setText(single.text);
+          setFileName(single.name);
+
+          if (options.advance) {
+            const detection = safeDetect(single.text, single.name);
+            if (detection.format !== "unknown" && !detection.uncertain) {
+              try {
+                const result = parseImport(single.text, { fileName: single.name });
+                setBatch(null);
+                setStage({
+                  kind: "preview",
+                  result,
+                  audit: auditVariables(result, known),
+                });
+                return;
+              } catch (caught) {
+                if (caught instanceof ImportError) {
+                  setError({ message: caught.message, hint: caught.hint });
+                } else {
+                  setError({ message: "The content could not be read." });
+                }
+                return;
+              }
+            }
+          }
           return;
         }
 
@@ -169,16 +199,20 @@ export function SmartImport({ onClose }: SmartImportProps) {
         setStage({
           kind: "preview",
           result: outcome.merged,
-          audit: auditVariables(outcome.merged, knownVariables),
+          audit: auditVariables(outcome.merged, known),
         });
       } finally {
         setBusy(false);
       }
     },
-    // `knownVariables` is derived from `environments`, which is in the list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readFile, collections, environments],
+    [collections, environments],
   );
+
+  useEffect(() => {
+    if (seeded.current || !initialFiles?.length) return;
+    seeded.current = true;
+    void readFiles(initialFiles, { advance: true });
+  }, [initialFiles, readFiles]);
 
   // Dropping anywhere on the dialog accepts the files.
   const onDrop = (event: React.DragEvent) => {
@@ -186,9 +220,6 @@ export function SmartImport({ onClose }: SmartImportProps) {
     setDragging(false);
     void readFiles(Array.from(event.dataTransfer.files));
   };
-
-  /** Variables the workspace already provides, so they are not called missing. */
-  const knownVariables = environments.flatMap((e) => e.variables.map((v) => v.name));
 
   const analyse = () => {
     setError(null);
@@ -256,7 +287,7 @@ export function SmartImport({ onClose }: SmartImportProps) {
         >
           <div className="import-drop-head">
             <Upload size={16} />
-            <span>Drop files or a .zip here, or paste the content below.</span>
+            <span>Drop files or a .zip here — or anywhere in the window — or paste below.</span>
             <button className="tool-btn" onClick={() => fileInputRef.current?.click()}>
               Choose files
             </button>
@@ -409,6 +440,31 @@ function BatchSummary({ outcome }: { outcome: BatchOutcome }) {
       )}
     </div>
   );
+}
+
+/**
+ * Bytes of a dropped file.
+ *
+ * `File.arrayBuffer()` is the modern path. jsdom's Blob does not implement it,
+ * so FileReader is the fallback — the same API the dialog's file input has
+ * always been able to rely on in a real browser.
+ */
+async function bytesOf(file: File): Promise<Uint8Array> {
+  if (typeof file.arrayBuffer === "function") {
+    try {
+      return new Uint8Array(await file.arrayBuffer());
+    } catch {
+      // Fall through rather than treating a readable file as empty.
+    }
+  }
+
+  const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error ?? new Error("The file could not be read."));
+    reader.readAsArrayBuffer(file);
+  });
+  return new Uint8Array(buffer);
 }
 
 function safeDetect(text: string, fileName?: string) {

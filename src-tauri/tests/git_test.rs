@@ -2,7 +2,7 @@
 //!
 //! The status parser has thorough unit tests of its own; what these prove is
 //! the part that only a real `git` can answer — that the commands are shaped
-//! correctly, that a commit lands, and that the failures Volt claims to
+//! correctly, that a commit lands, and that the failures Fogo claims to
 //! recognise are the ones git actually produces.
 //!
 //! Skipped, loudly, when git is not installed: a suite that silently passes
@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use volt_lib::git;
+use fogo_lib::git;
 
 /// A directory removed when the test ends.
 struct TempDir(PathBuf);
@@ -21,7 +21,7 @@ impl TempDir {
         static COUNTER: AtomicU32 = AtomicU32::new(0);
 
         let path = std::env::temp_dir().join(format!(
-            "volt-git-{}-{}-{label}",
+            "fogo-git-{}-{}-{label}",
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
@@ -70,11 +70,11 @@ fn run(root: &Path, args: &[&str]) {
 fn repository(label: &str) -> TempDir {
     let dir = TempDir::new(label);
     run(dir.path(), &["init", "-b", "main"]);
-    run(dir.path(), &["config", "user.email", "test@volt.local"]);
-    run(dir.path(), &["config", "user.name", "Volt Test"]);
+    run(dir.path(), &["config", "user.email", "test@fogo.local"]);
+    run(dir.path(), &["config", "user.name", "Fogo Test"]);
     run(dir.path(), &["config", "commit.gpgsign", "false"]);
 
-    std::fs::write(dir.path().join("volt.json"), "{\"name\":\"Test API\"}\n").unwrap();
+    std::fs::write(dir.path().join("fogo.json"), "{\"name\":\"Test API\"}\n").unwrap();
     run(dir.path(), &["add", "--all"]);
     run(dir.path(), &["commit", "-m", "first"]);
 
@@ -138,14 +138,14 @@ async fn sees_a_changed_file_and_a_new_one() {
     needs_git!();
     let repo = repository("changed");
 
-    std::fs::write(repo.path().join("volt.json"), "{\"name\":\"Renamed\"}\n").unwrap();
+    std::fs::write(repo.path().join("fogo.json"), "{\"name\":\"Renamed\"}\n").unwrap();
     std::fs::write(repo.path().join("01-ping.json"), "{\"name\":\"Ping\"}\n").unwrap();
 
     let status = git::status(repo.path()).await.unwrap();
     assert!(!status.clean);
 
     let by_path = |name: &str| status.files.iter().find(|f| f.path == name).cloned();
-    assert_eq!(by_path("volt.json").unwrap().state, "modified");
+    assert_eq!(by_path("fogo.json").unwrap().state, "modified");
     assert_eq!(by_path("01-ping.json").unwrap().state, "untracked");
 }
 
@@ -179,7 +179,7 @@ async fn commits_everything_that_changed() {
     needs_git!();
     let repo = repository("commit");
     std::fs::write(repo.path().join("01-ping.json"), "{\"name\":\"Ping\"}\n").unwrap();
-    std::fs::write(repo.path().join("volt.json"), "{\"name\":\"Changed\"}\n").unwrap();
+    std::fs::write(repo.path().join("fogo.json"), "{\"name\":\"Changed\"}\n").unwrap();
 
     let outcome = git::commit(repo.path(), "Add ping").await.unwrap();
 
@@ -250,9 +250,9 @@ async fn a_file_with_an_accented_name_commits_and_reads_back() {
 async fn shows_what_changed_in_a_file() {
     needs_git!();
     let repo = repository("diff");
-    std::fs::write(repo.path().join("volt.json"), "{\"name\":\"Changed API\"}\n").unwrap();
+    std::fs::write(repo.path().join("fogo.json"), "{\"name\":\"Changed API\"}\n").unwrap();
 
-    let diff = git::diff(repo.path(), Some("volt.json")).await.unwrap();
+    let diff = git::diff(repo.path(), Some("fogo.json")).await.unwrap();
 
     assert!(diff.contains("-{\"name\":\"Test API\"}"), "got {diff}");
     assert!(diff.contains("+{\"name\":\"Changed API\"}"), "got {diff}");
@@ -275,7 +275,7 @@ async fn pushing_without_a_remote_explains_itself() {
     let repo = repository("noremote");
 
     let error = git::push(repo.path()).await.unwrap_err();
-    // Whatever git calls it, Volt must not present a raw git error.
+    // Whatever git calls it, Fogo must not present a raw git error.
     assert!(
         matches!(error.kind.as_str(), "no_upstream" | "git_failed" | "network"),
         "got {error:?}"
@@ -299,7 +299,7 @@ async fn a_credential_in_a_remote_url_never_reaches_the_message() {
     let repo = repository("secret");
     run(
         repo.path(),
-        &["remote", "add", "origin", "https://volt:ghp_supersecret@example.invalid/x.git"],
+        &["remote", "add", "origin", "https://fogo:ghp_supersecret@example.invalid/x.git"],
     );
 
     let error = git::push(repo.path()).await.unwrap_err();
@@ -324,11 +324,11 @@ async fn setting_the_remote_points_origin_at_it() {
     needs_git!();
     let repo = repository("setremote");
 
-    git::set_remote(repo.path(), "https://github.com/volt/api.git").await.unwrap();
+    git::set_remote(repo.path(), "https://github.com/fogo/api.git").await.unwrap();
 
     assert_eq!(
         git::remote(repo.path()).await.as_deref(),
-        Some("https://github.com/volt/api.git")
+        Some("https://github.com/fogo/api.git")
     );
 }
 
@@ -339,12 +339,12 @@ async fn setting_it_twice_moves_it_rather_than_failing() {
     needs_git!();
     let repo = repository("moveremote");
 
-    git::set_remote(repo.path(), "https://github.com/volt/old.git").await.unwrap();
-    git::set_remote(repo.path(), "https://github.com/volt/new.git").await.unwrap();
+    git::set_remote(repo.path(), "https://github.com/fogo/old.git").await.unwrap();
+    git::set_remote(repo.path(), "https://github.com/fogo/new.git").await.unwrap();
 
     assert_eq!(
         git::remote(repo.path()).await.as_deref(),
-        Some("https://github.com/volt/new.git")
+        Some("https://github.com/fogo/new.git")
     );
 }
 
@@ -352,14 +352,14 @@ async fn setting_it_twice_moves_it_rather_than_failing() {
 async fn a_credential_in_the_remote_is_never_shown_back() {
     needs_git!();
     let repo = repository("hiddenremote");
-    git::set_remote(repo.path(), "https://volt:ghp_secret@github.com/volt/api.git")
+    git::set_remote(repo.path(), "https://fogo:ghp_secret@github.com/fogo/api.git")
         .await
         .unwrap();
 
     let shown = git::remote(repo.path()).await.unwrap();
 
     assert!(!shown.contains("ghp_secret"), "got {shown}");
-    assert_eq!(shown, "https://***@github.com/volt/api.git");
+    assert_eq!(shown, "https://***@github.com/fogo/api.git");
 }
 
 #[tokio::test]
@@ -385,7 +385,7 @@ async fn pushing_a_repository_with_no_commits_says_what_is_missing() {
     needs_git!();
     let dir = TempDir::new("unbornpush");
     git::init(dir.path()).await.unwrap();
-    git::set_remote(dir.path(), "https://github.com/volt/api.git").await.unwrap();
+    git::set_remote(dir.path(), "https://github.com/fogo/api.git").await.unwrap();
 
     let error = git::push_upstream(dir.path()).await.unwrap_err();
 
@@ -398,7 +398,7 @@ async fn pushing_to_a_repository_that_does_not_exist_says_so() {
     needs_git!();
     let repo = repository("missingrepo");
     // A host that resolves to nothing, so this never leaves the machine.
-    git::set_remote(repo.path(), "https://example.invalid/volt/api.git").await.unwrap();
+    git::set_remote(repo.path(), "https://example.invalid/fogo/api.git").await.unwrap();
 
     let error = git::push_upstream(repo.path()).await.unwrap_err();
 

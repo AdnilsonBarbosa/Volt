@@ -34,7 +34,7 @@ const OPENAPI_3 = {
               schema: {
                 type: "object",
                 properties: {
-                  name: { type: "string", example: "volt" },
+                  name: { type: "string", example: "fogo" },
                   age: { type: "integer" },
                   active: { type: "boolean" },
                 },
@@ -130,7 +130,7 @@ describe("OpenAPI 3", () => {
       .find((r) => r.name === "Create user")!;
 
     expect(create.body.type).toBe("json");
-    expect(JSON.parse(create.body.raw)).toEqual({ name: "volt", age: 0, active: true });
+    expect(JSON.parse(create.body.raw)).toEqual({ name: "fogo", age: 0, active: true });
     expect(create.headers.find((h) => h.key === "Content-Type")?.value).toBe("application/json");
   });
 
@@ -179,14 +179,14 @@ describe("references", () => {
         schemas: {
           User: {
             type: "object",
-            properties: { name: { type: "string", example: "volt" } },
+            properties: { name: { type: "string", example: "fogo" } },
           },
         },
       },
     });
 
     const body = result.collections[0].requests[0].body;
-    expect(JSON.parse(body.raw)).toEqual({ name: "volt" });
+    expect(JSON.parse(body.raw)).toEqual({ name: "fogo" });
   });
 
   it("follows a $ref to a shared parameter", () => {

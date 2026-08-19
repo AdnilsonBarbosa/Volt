@@ -28,7 +28,7 @@ fn journal_mode(conn: &Connection) -> Result<String, StorageError> {
 ///
 /// Switching journal mode needs an exclusive lock, and — unlike an ordinary
 /// statement — this pragma does not go through the busy handler, so
-/// `busy_timeout` does not cover it. Two Volt windows started together on a
+/// `busy_timeout` does not cover it. Two Fogo windows started together on a
 /// fresh database raced here, and the loser got `SQLITE_BUSY` straight back out
 /// of `open`: the second window simply failed to start.
 ///

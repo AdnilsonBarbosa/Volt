@@ -13,6 +13,9 @@ import type { Environment } from "./core/storage";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
+const openUrl = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl, openPath: vi.fn() }));
+
 let environments: Environment[] = [];
 let created: Record<string, unknown>[] = [];
 
@@ -34,7 +37,7 @@ function handle(cmd: string, args: Record<string, unknown>): unknown {
         ],
         activeWorkspaceId: "ws-1",
         state: {},
-        databasePath: "C:/volt.db",
+        databasePath: "C:/fogo.db",
         schemaVersion: 2,
         storageWarning: null,
         environments,
@@ -198,6 +201,24 @@ describe("code panel", () => {
     expect(copied).toContain("https://api.example.com/users");
   });
 
+  it("shares the cURL command through WhatsApp", async () => {
+    openUrl.mockReset();
+    openUrl.mockResolvedValue(undefined);
+
+    const user = await boot();
+    await openRequestWithUrl(user, "https://api.example.com/users");
+    const panel = await openCodePanel(user);
+
+    await user.click(within(panel).getByRole("button", { name: /^share$/i }));
+    await user.click(await screen.findByRole("menuitem", { name: /whatsapp/i }));
+
+    await waitFor(() => expect(openUrl).toHaveBeenCalled());
+    const url = String(openUrl.mock.calls[0][0]);
+    expect(url).toContain("https://wa.me/");
+    expect(decodeURIComponent(url)).toContain("curl");
+    expect(decodeURIComponent(url)).toContain("https://api.example.com/users");
+  });
+
   it("closes again", async () => {
     const user = await boot();
     await openRequestWithUrl(user, "https://a.dev");
@@ -297,7 +318,7 @@ describe("code import", () => {
       `await fetch('https://api.example.com/users', {
          method: 'POST',
          headers: { 'X-Trace': 'abc' },
-         body: JSON.stringify({ name: 'volt' }),
+         body: JSON.stringify({ name: 'fogo' }),
        });`,
     );
 
@@ -309,7 +330,7 @@ describe("code import", () => {
     expect(request.method).toBe("POST");
     expect(request.url).toBe("https://api.example.com/users");
     expect((request.headers as { key: string }[])[0].key).toBe("X-Trace");
-    expect(JSON.parse((request.body as { raw: string }).raw)).toEqual({ name: "volt" });
+    expect(JSON.parse((request.body as { raw: string }).raw)).toEqual({ name: "fogo" });
   });
 
   it("imports a Python snippet", async () => {

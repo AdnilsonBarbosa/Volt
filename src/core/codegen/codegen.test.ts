@@ -63,11 +63,11 @@ describe.each(ALL_IDS)("%s", (id) => {
 
   it("includes query parameters", () => {
     const output = code(
-      request({ params: [row("page", "2"), row("q", "volt")] }),
+      request({ params: [row("page", "2"), row("q", "fogo")] }),
       id,
     );
     expect(output).toContain("page");
-    expect(output).toContain("volt");
+    expect(output).toContain("fogo");
   });
 
   it("omits disabled query parameters", () => {
@@ -89,12 +89,12 @@ describe.each(ALL_IDS)("%s", (id) => {
     const output = code(
       request({
         method: "POST",
-        body: { type: "json", raw: '{"name":"volt","age":3}', form: [] },
+        body: { type: "json", raw: '{"name":"fogo","age":3}', form: [] },
       }),
       id,
     );
     expect(output).toContain("name");
-    expect(output).toContain("volt");
+    expect(output).toContain("fogo");
   });
 
   it("sends the body as JSON", () => {
@@ -115,12 +115,12 @@ describe.each(ALL_IDS)("%s", (id) => {
     const output = code(
       request({
         method: "POST",
-        body: { type: "urlencoded", raw: "", form: [row("name", "volt")] },
+        body: { type: "urlencoded", raw: "", form: [row("name", "fogo")] },
       }),
       id,
     );
     expect(output).toContain("name");
-    expect(output).toContain("volt");
+    expect(output).toContain("fogo");
   });
 
   it("includes multipart fields", () => {
@@ -146,7 +146,7 @@ describe.each(ALL_IDS)("%s", (id) => {
     const auth: AuthConfig = {
       ...emptyAuth(),
       type: "basic",
-      username: "volt",
+      username: "fogo",
       password: "{{password}}",
     };
     const output = code(request({ auth }), id);
@@ -195,9 +195,9 @@ describe.each(ALL_IDS)("%s", (id) => {
   });
 
   it("survives a multiline JSON body", () => {
-    const raw = '{\n  "name": "volt",\n  "city": "Praia"\n}';
+    const raw = '{\n  "name": "fogo",\n  "city": "Praia"\n}';
     const output = code(request({ method: "POST", body: { type: "json", raw, form: [] } }), id);
-    expect(output).toContain("volt");
+    expect(output).toContain("fogo");
     expect(output).toContain("Praia");
   });
 
@@ -288,7 +288,7 @@ describe("secrets", () => {
     const auth: AuthConfig = {
       ...emptyAuth(),
       type: "basic",
-      username: "volt",
+      username: "fogo",
       password: "hunter2",
     };
     const result = generateCode(request({ auth }), "curl", { mode: "keep" });
@@ -480,13 +480,13 @@ describe("cURL", () => {
       request({
         method: "POST",
         headers: [row("Content-Type", "application/json")],
-        body: { type: "json", raw: '{"name":"volt"}', form: [] },
+        body: { type: "json", raw: '{"name":"fogo"}', form: [] },
       }),
       "curl",
     );
     expect(output).toMatch(/^curl -X POST /);
     expect(output).toContain("-H 'Content-Type: application/json'");
-    expect(output).toContain(`-d '{"name":"volt"}'`);
+    expect(output).toContain(`-d '{"name":"fogo"}'`);
   });
 
   it("quotes a value containing a single quote", () => {
